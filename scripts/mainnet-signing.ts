@@ -1,0 +1,53 @@
+import { Transaction, getAddress, getBytes, keccak256, type Wallet } from "ethers";
+import { validateMainnetPlan } from "./mainnet-plan-validation.js";
+import { validateMainnetFeeBudget } from "./mainnet-fee-budget.js";
+import type { FeeOracle } from "./mainnet-live-fees.js";
+
+function wei(value: unknown): bigint {
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) throw new Error("Invalid integer field.");
+  return BigInt(value);
+}
+
+export async function prepareApprovedTransaction(plan: unknown, input: {
+  from: string; nonce: number; now: number; data: string; approvedHash: string;
+  approvedMaximum: bigint; balance: bigint; estimatedGas: bigint;
+  currentMaxFeePerGas: bigint; currentPriorityFee: bigint;
+}, oracle: FeeOracle): Promise<Transaction> {
+  validateMainnetPlan(plan, {...input, bytecodeHash: keccak256(input.data)});
+  const p = plan as Record<string, unknown>;
+  if (wei(p.approvedMaximumWei) !== input.approvedMaximum) throw new Error("Approved fee cap changed.");
+  const gasLimit = wei(p.gasLimit);
+  const maxFeePerGas = wei(p.maxFeePerGas);
+  const maxPriorityFeePerGas = wei(p.maxPriorityFeePerGas);
+  const expectedPaddedGas = (input.estimatedGas * 120n + 99n) / 100n;
+  if (input.estimatedGas <= 0n || gasLimit < expectedPaddedGas || maxFeePerGas <= 0n ||
+      maxPriorityFeePerGas > maxFeePerGas || input.currentMaxFeePerGas <= 0n ||
+      input.currentPriorityFee < 0n || maxFeePerGas < input.currentMaxFeePerGas ||
+      maxPriorityFeePerGas < input.currentPriorityFee) throw new Error("Live gas or fee requirement exceeds plan.");
+  const tx = Transaction.from({
+    type: 2, chainId: 8453n, nonce: input.nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas,
+    data: input.data, value: 0n, accessList: []
+  });
+  if (p.unsignedTransactionHash !== tx.unsignedHash || input.approvedHash !== tx.unsignedHash) throw new Error("Transaction hash is not explicitly approved.");
+  const [l1Data, operator] = await Promise.all([
+    oracle.l1(BigInt(getBytes(tx.unsignedSerialized).length)), oracle.operator(gasLimit)
+  ]);
+  if (typeof l1Data !== "bigint" || typeof operator !== "bigint") throw new Error("Invalid oracle response.");
+  validateMainnetFeeBudget({
+    execution: gasLimit * maxFeePerGas, l1Data, operator, balance: input.balance, approvedMaximum: input.approvedMaximum
+  });
+  return tx;
+}
+
+export async function signApprovedTransaction(wallet: Wallet, tx: Transaction, expectedHolder: string): Promise<{raw: string; hash: string}> {
+  if (getAddress(wallet.address) !== getAddress(expectedHolder) || tx.chainId !== 8453n ||
+      tx.type !== 2 || tx.to !== null || tx.value !== 0n || tx.signature !== null) throw new Error("Unexpected signer or transaction.");
+  const raw = await wallet.signTransaction({
+    type: 2, chainId: tx.chainId, nonce: tx.nonce, gasLimit: tx.gasLimit,
+    maxFeePerGas: tx.maxFeePerGas, maxPriorityFeePerGas: tx.maxPriorityFeePerGas,
+    data: tx.data, value: 0n, accessList: []
+  });
+  const signed = Transaction.from(raw);
+  if (signed.from !== wallet.address || signed.unsignedHash !== tx.unsignedHash || !signed.hash) throw new Error("Signed transaction mismatch.");
+  return {raw, hash: signed.hash};
+}
