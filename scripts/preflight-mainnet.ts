@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { JsonRpcProvider, Wallet, getAddress, formatEther, ContractFactory } from "ethers";
 import { readFile } from "node:fs/promises";
+import { validateMainnetFeeBudget } from "./mainnet-fee-budget.js";
 
 async function main(): Promise<void> {
   const rpc = process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org";
@@ -25,7 +26,10 @@ async function main(): Promise<void> {
     const fees = await provider.getFeeData();
     const fee = fees.maxFeePerGas ?? fees.gasPrice;
     if (fee === null || fee <= 0n) throw new Error("Fee estimate unavailable.");
-    const executionBudget = gas * fee * 120n / 100n;
+    const cap = process.env.BASE_MAINNET_MAX_FEE_WEI;
+    if (!cap || !/^[1-9][0-9]*$/.test(cap)) throw new Error("Explicit positive fee cap in wei required.");
+    // This is a lower-bound check only: L1 data and operator fees remain unestimated.
+    const executionBudget = validateMainnetFeeBudget({ execution: gas * fee, l1Data: 0n, operator: 0n, balance, approvedMaximum: BigInt(cap) });
     console.log("Estimated execution gas:", gas.toString());
     console.log("L2 execution budget with 20% margin:", formatEther(executionBudget), "ETH");
     console.log("Additional Base L1 data and operator fees are not included.");
