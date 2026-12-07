@@ -151,3 +151,7 @@ types/
 .appdata/
 .appdata-local/
 .npm-cache/
+
+# Private local mainnet planning and signing state (never commit)
+deployments/base-mainnet-plan.json
+deployments/base-mainnet-local/
