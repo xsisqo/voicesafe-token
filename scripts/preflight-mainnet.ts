@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { JsonRpcProvider, Wallet, getAddress, formatEther } from "ethers";
+import { JsonRpcProvider, Wallet, getAddress, formatEther, ContractFactory } from "ethers";
+import { readFile } from "node:fs/promises";
 
 async function main(): Promise<void> {
   const rpc = process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org";
@@ -17,7 +18,19 @@ async function main(): Promise<void> {
     console.log("Expected deployer:", signer.address);
     console.log("Balance:", formatEther(balance), "ETH");
     if (balance === 0n) throw new Error("Deployment wallet has no ETH.");
-    console.log("Read-only preflight passed. No transaction sent.");
+    const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json", "utf8"));
+    const factory = new ContractFactory(artifact.abi, artifact.bytecode);
+    const tx = await factory.getDeployTransaction();
+    const gas = await provider.estimateGas({ ...tx, from: signer.address });
+    const fees = await provider.getFeeData();
+    const fee = fees.maxFeePerGas ?? fees.gasPrice;
+    if (fee === null || fee <= 0n) throw new Error("Fee estimate unavailable.");
+    const executionBudget = gas * fee * 120n / 100n;
+    console.log("Estimated execution gas:", gas.toString());
+    console.log("L2 execution budget with 20% margin:", formatEther(executionBudget), "ETH");
+    console.log("Additional Base L1 data and operator fees are not included.");
+    if (balance < executionBudget) throw new Error("Insufficient ETH for estimated L2 execution.");
+    console.log("Read-only execution-cost check passed. Full fee check required before deployment. No transaction sent.");
   } finally {
     provider.destroy();
   }
