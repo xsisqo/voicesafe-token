@@ -17,7 +17,9 @@
     "verify:base-sepolia:recorded": "tsx scripts/verify-recorded.ts",
     "preflight:base-mainnet": "tsx scripts/preflight-mainnet.ts",
     "plan:base-mainnet": "npm run build:clean && tsx scripts/deploy-mainnet.ts",
-    "check:base-mainnet-plan": "tsx scripts/check-mainnet-plan.ts"
+    "check:base-mainnet-plan": "tsx scripts/check-mainnet-plan.ts",
+    "sign:base-mainnet:local": "npm run build:clean && tsx scripts/sign-mainnet-local.ts",
+    "recover:base-mainnet": "npm run build:clean && tsx scripts/recover-mainnet.ts"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^3.0.7",
