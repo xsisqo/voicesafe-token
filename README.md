@@ -128,3 +128,16 @@ hardhat.config.ts             Compiler and network configuration
 ## License
 
 MIT
+
+## Base mainnet preparation (not a release)
+
+The mainnet workflow is currently read-only. Configure BASE_MAINNET_RPC_URL and BASE_MAINNET_EXPECTED_DEPLOYER locally. For preflight only, configure BASE_MAINNET_PRIVATE_KEY in an ignored local environment file; never share it. Run:
+
+```bash
+npm run build:clean
+npm run preflight:base-mainnet
+npm run plan:base-mainnet
+npm run check:base-mainnet-plan
+````
+
+The plan expires after 30 minutes. Do not overwrite or delete a plan to retry an uncertain broadcast. No broadcast is implemented yet. Execution gas estimates exclude L1 data and operator fees. Before implementing or enabling broadcast, require a full fee budget, durable transaction recovery, explicit approval of the intended initial holder, passing tests, independent security review and legal release assessment. Never store signed raw transactions or private keys in Git. The mainnet Hardhat network deliberately has no configured signing accounts.
