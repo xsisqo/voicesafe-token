@@ -17,6 +17,13 @@ export default defineConfig({
     },
   },
   networks: {
+    baseMainnet: {
+      type: "http",
+      chainType: "op",
+      url: process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org",
+      accounts: [],
+      chainId: 8453,
+    },
     baseSepolia: {
       type: "http",
       chainType: "op",
