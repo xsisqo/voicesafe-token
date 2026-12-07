@@ -14,7 +14,8 @@
     "preflight:base-sepolia": "tsx scripts/preflight.ts",
     "deploy:base-sepolia": "npm run build:clean && hardhat run scripts/deploy.ts --network baseSepolia",
     "verify:base-sepolia": "npm run build:clean && hardhat verify --network baseSepolia",
-    "verify:base-sepolia:recorded": "tsx scripts/verify-recorded.ts"
+    "verify:base-sepolia:recorded": "tsx scripts/verify-recorded.ts",
+    "preflight:base-mainnet": "tsx scripts/preflight-mainnet.ts"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^3.0.7",
