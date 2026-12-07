@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { describe, it } from "mocha";
+import { Wallet, Transaction, keccak256, getCreateAddress } from "ethers";
+import { prepareApprovedTransaction, signApprovedTransaction } from "../scripts/mainnet-signing.js";
+const wallet = new Wallet("0x" + "01".repeat(32)); // deterministic test-only key
+const data = "0x60006000";
+const now = Date.parse("2026-07-14T12:00:00Z");
+const tx = Transaction.from({type:2, chainId:8453n, nonce:0, gasLimit:120n,maxFeePerGas:10n,maxPriorityFeePerGas:1n,data,value:0n,accessList:[]});
+const input = {from:wallet.address,nonce:0,now,data,approvedHash:tx.unsignedHash,approvedMaximum:2000n,balance:2000n,estimatedGas:100n,currentMaxFeePerGas:10n,currentPriorityFee:1n};
+const plan = {chainId:8453,status:"unsigned-plan-only",from:wallet.address,nonce:0,bytecodeHash:keccak256(data),predictedAddress:getCreateAddress({from:wallet.address,nonce:0}),createdAt:new Date(now).toISOString(),approvedMaximumWei:"2000",gasLimit:"120",maxFeePerGas:"10",maxPriorityFeePerGas:"1",unsignedTransactionHash:tx.unsignedHash};
+const oracle = {l1:async (_:bigint)=>100n,operator:async (_:bigint)=>50n};
+describe("Local mainnet signing safeguards",()=>{
+  it("reconstructs and signs only the approved transaction",async()=>{
+    const approved=await prepareApprovedTransaction(plan,input,oracle);
+    const signed=await signApprovedTransaction(wallet,approved,wallet.address);
+    assert.equal(Transaction.from(signed.raw).from,wallet.address);
+    assert.equal(Transaction.from(signed.raw).unsignedHash,tx.unsignedHash);
+    assert.equal(keccak256(signed.raw),signed.hash);
+  });
+  it("rejects modified gas limit",async()=>assert.rejects(prepareApprovedTransaction({...plan,gasLimit:"121"},input,oracle)));
+  it("rejects changed fee cap",async()=>assert.rejects(prepareApprovedTransaction(plan,{...input,approvedMaximum:1999n},oracle)));
+  it("rejects unapproved hash",async()=>assert.rejects(prepareApprovedTransaction(plan,{...input,approvedHash:"0x"+"00".repeat(32)},oracle)));
+  it("rejects stale fee estimate",async()=>assert.rejects(prepareApprovedTransaction(plan,{...input,currentMaxFeePerGas:11n},oracle)));
+  it("rejects insufficient padded gas",async()=>assert.rejects(prepareApprovedTransaction(plan,{...input,estimatedGas:101n},oracle)));
+  it("rejects higher live L1 cost",async()=>assert.rejects(prepareApprovedTransaction(plan,input,{...oracle,l1:async()=>1000n})));
+  it("rejects another initial holder",async()=>assert.rejects(signApprovedTransaction(wallet,tx,"0x0000000000000000000000000000000000000001")));
+});
