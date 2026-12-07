@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { JsonRpcProvider, Wallet, getAddress, formatEther, ContractFactory } from "ethers";
 import { readFile } from "node:fs/promises";
-import { validateMainnetFeeBudget } from "./mainnet-fee-budget.js";
+import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
 async function main(): Promise<void> {
   const rpc = process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org";
@@ -24,17 +24,23 @@ async function main(): Promise<void> {
     const tx = await factory.getDeployTransaction();
     const gas = await provider.estimateGas({ ...tx, from: signer.address });
     const fees = await provider.getFeeData();
-    const fee = fees.maxFeePerGas ?? fees.gasPrice;
-    if (fee === null || fee <= 0n) throw new Error("Fee estimate unavailable.");
+    if (fees.maxFeePerGas === null || fees.maxPriorityFeePerGas === null || !tx.data) throw new Error("EIP-1559 fee estimate unavailable.");
     const cap = process.env.BASE_MAINNET_MAX_FEE_WEI;
     if (!cap || !/^[1-9][0-9]*$/.test(cap)) throw new Error("Explicit positive fee cap in wei required.");
-    // This is a lower-bound check only: L1 data and operator fees remain unestimated.
-    const executionBudget = validateMainnetFeeBudget({ execution: gas * fee, l1Data: 0n, operator: 0n, balance, approvedMaximum: BigInt(cap) });
+    const nonce = await provider.getTransactionCount(signer.address, "pending");
+    if (nonce !== await provider.getTransactionCount(signer.address, "latest")) throw new Error("Outstanding transaction; resolve before deployment.");
+    const quote = await estimateFullMainnetFees({
+      data: tx.data, nonce, estimatedGas: gas, maxFeePerGas: fees.maxFeePerGas,
+      maxPriorityFeePerGas: fees.maxPriorityFeePerGas, balance, approvedMaximum: BigInt(cap)
+    }, liveFeeOracle(provider));
     console.log("Estimated execution gas:", gas.toString());
-    console.log("L2 execution budget with 20% margin:", formatEther(executionBudget), "ETH");
-    console.log("Additional Base L1 data and operator fees are not included.");
-    if (balance < executionBudget) throw new Error("Insufficient ETH for estimated L2 execution.");
-    console.log("Read-only execution-cost check passed. Full fee check required before deployment. No transaction sent.");
+    console.log("Padded gas limit:", quote.gasLimit.toString());
+    console.log("L2 execution maximum:", formatEther(quote.execution), "ETH");
+    console.log("L1 data estimate:", formatEther(quote.l1Data), "ETH");
+    console.log("Operator estimate:", formatEther(quote.operator), "ETH");
+    console.log("Total estimated budget with margin:", formatEther(quote.buffered), "ETH");
+    console.log("Approved maximum:", formatEther(BigInt(cap)), "ETH");
+    console.log("Read-only full fee estimate passed. Fees can change; not a hard on-chain total cap. No transaction sent.");
   } finally {
     provider.destroy();
   }
