@@ -13,18 +13,21 @@ async function main(): Promise<void> {
   const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong chain.");
-    const [receipt,observed,code,latestNonce,pendingNonce,finalized] = await Promise.all([
+    const [receipt,observed,latestNonce,pendingNonce,finalized] = await Promise.all([
       provider.getTransactionReceipt(record.hash),
       provider.getTransaction(record.hash),
-      provider.getCode(record.predictedAddress),
       provider.getTransactionCount(record.from!,"latest"),
       provider.getTransactionCount(record.from!,"pending"),
       provider.getBlock("finalized").catch(()=>null)
     ]);
+    // Inspect runtime at the receipt block, then recheck its canonical hash.
+    // No receipt means the current code is only evidence of a possible conflict.
+    const code = await provider.getCode(record.predictedAddress,receipt?.blockNumber ?? "latest");
+    const canonical = receipt ? await provider.getBlock(receipt.blockNumber) : null;
     const result = classifyRecovery({
       nonce:record.tx.nonce,latestNonce,pendingNonce,knownTransaction:observed !== null,
       hasCode:code !== "0x",codeMatches:keccak256(code) === keccak256(artifact.deployedBytecode),
-      receipt:receipt ? {status:receipt.status,addressMatches:receipt.contractAddress === record.predictedAddress && receipt.from === record.from,blockNumber:receipt.blockNumber} : null,
+      receipt:receipt ? {status:receipt.status,addressMatches:receipt.contractAddress === record.predictedAddress && receipt.from === record.from,blockNumber:receipt.blockNumber,canonical:!!canonical && canonical.hash === receipt.blockHash,identityMatches:receipt.hash === record.hash && receipt.from === record.from && receipt.to === null} : null,
       finalizedBlock:finalized?.number ?? null
     });
     console.log("Deployment transaction:",record.hash);
