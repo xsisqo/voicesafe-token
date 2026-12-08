@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { JsonRpcProvider, getAddress, getCreateAddress, formatEther, ContractFactory } from "ethers";
+import { checkDeploymentAccount } from "./mainnet-account-check.js";
+import { JsonRpcProvider, getAddress, formatEther, ContractFactory } from "ethers";
 import { readFile } from "node:fs/promises";
 import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
@@ -25,9 +26,7 @@ async function main(): Promise<void> {
     if (fees.maxFeePerGas === null || fees.maxPriorityFeePerGas === null || !tx.data) throw new Error("EIP-1559 fee estimate unavailable.");
     const cap = process.env.BASE_MAINNET_MAX_FEE_WEI;
     if (!cap || !/^[1-9][0-9]*$/.test(cap)) throw new Error("Explicit positive fee cap in wei required.");
-    const nonce = await provider.getTransactionCount(from, "pending");
-    if (nonce !== await provider.getTransactionCount(from, "latest")) throw new Error("Outstanding transaction; resolve before deployment.");
-    if (await provider.getCode(from) !== "0x" || await provider.getCode(getCreateAddress({from,nonce})) !== "0x") throw new Error("Unexpected account or occupied deployment address.");
+    const {nonce} = await checkDeploymentAccount(provider, from);
     const quote = await estimateFullMainnetFees({
       data: tx.data, nonce, estimatedGas: gas, maxFeePerGas: fees.maxFeePerGas,
       maxPriorityFeePerGas: fees.maxPriorityFeePerGas, balance, approvedMaximum: BigInt(cap)
