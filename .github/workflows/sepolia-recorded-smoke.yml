@@ -1,0 +1,36 @@
+name: Sepolia recorded smoke
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/smoke-sepolia-recorded.ts'
+      - 'deployments/base-sepolia.json'
+      - 'contracts/**'
+      - '.github/workflows/sepolia-recorded-smoke.yml'
+      - 'package*.json'
+      - 'hardhat.config.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sepolia-recorded-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  recorded:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:clean
+      - name: Inspect recorded testnet deployment without credentials
+        run: timeout 90s npx --no-install tsx scripts/smoke-sepolia-recorded.ts
