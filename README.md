@@ -135,7 +135,7 @@ Mainnet planning and recovery are read-only; a separate, deliberately disabled l
 
 ### Read-only preparation
 
-Configure BASE_MAINNET_RPC_URL, BASE_MAINNET_EXPECTED_DEPLOYER and a positive BASE_MAINNET_MAX_FEE_WEI locally. The cap is an integer in wei, not ETH. Neither preflight nor planning needs a private key. Local signer identity is checked only in the separately approved sign-only workflow. Both read-only commands reject a deployer with runtime code or an occupied predicted deployment address.
+Configure BASE_MAINNET_RPC_URL, BASE_MAINNET_EXPECTED_DEPLOYER and a positive BASE_MAINNET_MAX_FEE_WEI locally. The cap is an integer in wei, not ETH. Neither preflight nor planning needs a private key. Local signer identity is checked only in the separately approved sign-only workflow. The read-only and sign-only commands reject a deployer with code, an outstanding nonce, or a predicted deployment address with nonzero nonce or nonempty code, checking both latest and pending state. Pending RPC state is advisory and does not reserve the address.
 
 ```bash
 npm ci
@@ -155,7 +155,7 @@ If signing is interrupted, preserve the directory and record. Never delete or ov
 
 ### Offline rehearsal and remaining evidence
 
-CI exercises the clean-build creation bytecode through mocked three-component fee estimation, approved transaction reconstruction, test-only local signing, exclusive journal persistence and recovery classification. This is not a live Base RPC, actual finality, testnet broadcast or explorer smoke test. Never fund the deterministic test key. Before release, run the keyless preflight with the independently approved public holder and budget, check all live oracle responses, and independently review the custody, local machine and authorized broadcast procedure. No real signature or production transaction is necessary for CI.
+CI exercises the clean-build creation bytecode through mocked three-component fee estimation, approved transaction reconstruction, test-only local signing, exclusive journal persistence and recovery classification. This offline rehearsal is not actual finality, testnet broadcast or explorer verification. A separate **Base fee smoke** Actions workflow queries the fixed public Base mainnet RPC using no wallet, key or signature; its synthetic unsigned creation payload uses a fixed sample gas limit and exercises both fee oracle methods. Run locally after a clean build with `npx --no-install tsx scripts/smoke-mainnet-fees.ts`. A successful smoke check is evidence of RPC/ABI compatibility only, not a deployment estimate or an approved budget. Public RPC downtime may fail this independent check. Never fund the deterministic test key. Before release, run the keyless preflight with the independently approved public holder and budget, check all live oracle responses, and independently review the custody, local machine and authorized broadcast procedure. No real signature or production transaction is necessary for CI.
 
 ### Explorer verification (after a separately authorized deployment)
 
