@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 import { Wallet, Transaction, keccak256, getCreateAddress } from "ethers";
-import { prepareApprovedTransaction, signApprovedTransaction } from "../scripts/mainnet-signing.js";
+import { assertPlanStillCurrent, prepareApprovedTransaction, signApprovedTransaction } from "../scripts/mainnet-signing.js";
 const wallet = new Wallet("0x" + "01".repeat(32)); // deterministic test-only key
 const data = "0x60006000";
 const now = Date.parse("2026-07-14T12:00:00Z");
@@ -24,4 +24,28 @@ describe("Local mainnet signing safeguards",()=>{
   it("rejects insufficient padded gas",async()=>assert.rejects(prepareApprovedTransaction(plan,{...input,estimatedGas:101n},oracle)));
   it("rejects higher live L1 cost",async()=>assert.rejects(prepareApprovedTransaction(plan,input,{...oracle,l1:async()=>1000n})));
   it("rejects another initial holder",async()=>assert.rejects(signApprovedTransaction(wallet,tx,"0x0000000000000000000000000000000000000001")));
+});
+
+describe("Final mainnet plan recheck", () => {
+  const reader = (nonce = 0, occupied = false) => ({
+    getTransactionCount: async (account: string) => account === wallet.address ? nonce : 0,
+    getCode: async (account: string) => occupied && account !== wallet.address ? "0x60" : "0x"
+  });
+  it("accepts unchanged account and current plan", async () =>
+    assert.doesNotReject(assertPlanStillCurrent(plan, tx, wallet.address, reader(), () => now)));
+  it("rejects a nonce change after the fee quote", async () =>
+    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, reader(1), () => now), /nonce changed/));
+  it("rejects a newly occupied destination", async () =>
+    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, reader(0, true), () => now), /Occupied/));
+  it("checks expiry after the asynchronous account lookup", async () => {
+    let time = now;
+    const account = reader();
+    await assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, {
+      ...account,
+      getCode: async (address: string) => {
+        time = now + 1800001;
+        return account.getCode(address);
+      }
+    }, () => time), /expired/);
+  });
 });
