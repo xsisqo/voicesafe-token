@@ -1,12 +1,11 @@
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
-import { readFile } from "node:fs/promises";
 import { JsonRpcProvider, Wallet, getAddress, keccak256 } from "ethers";
 import { assertPlanStillCurrent, prepareApprovedTransaction, signApprovedTransaction } from "./mainnet-signing.js";
 import { validateMainnetPlan } from "./mainnet-plan-validation.js";
 import { liveFeeOracle } from "./mainnet-live-fees.js";
-import { reserveSigningState, writeSigningRecord } from "./mainnet-local-state.js";
+import { readMainnetPlan, reserveSigningState, writeSigningRecord } from "./mainnet-local-state.js";
 
 async function main(): Promise<void> {
   if (process.env.BASE_MAINNET_SIGN_ONLY !== "true") throw new Error("Explicit local signing approval required.");
@@ -22,7 +21,7 @@ async function main(): Promise<void> {
   const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong network.");
-    const plan = JSON.parse(await readFile("deployments/base-mainnet-plan.json","utf8"));
+    const plan = await readMainnetPlan();
     const artifact = await readPinnedMainnetArtifact();
     const data: string = artifact.bytecode;
     const {nonce, address: predictedAddress} = await checkDeploymentAccount(provider, from);

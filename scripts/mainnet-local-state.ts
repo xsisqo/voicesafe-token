@@ -5,6 +5,7 @@ import { Transaction, getAddress, getCreateAddress, keccak256 } from "ethers";
 
 export const LOCAL_STATE_DIR = "deployments/base-mainnet-local";
 const SIGNED_FILENAME = "signed.json";
+export const MAINNET_PLAN_PATH = "deployments/base-mainnet-plan.json";
 const MAX_RECORD_BYTES = 1024 * 1024;
 
 function localUid(): number {
@@ -25,7 +26,7 @@ async function checkParent(dir: string): Promise<void> {
 async function checkPrivateFile(fd: FileHandle): Promise<Stats> {
   const info = await fd.stat();
   if (!info.isFile() || info.uid !== localUid() || info.nlink !== 1 ||
-      (info.mode & 0o077) !== 0 || info.size > MAX_RECORD_BYTES) throw new Error("Unsafe local signing file.");
+      (info.mode & 0o077) !== 0 || info.size > MAX_RECORD_BYTES) throw new Error("Unsafe local state file.");
   return info;
 }
 
@@ -72,12 +73,16 @@ export async function writeSigningRecord(record: unknown, dir = LOCAL_STATE_DIR)
 export async function readSigningRecord(dir = LOCAL_STATE_DIR) {
   await checkParent(dir);
   checkDirectory(await lstat(dir), true);
+  return parseSigningRecord(await readPrivateJson(join(dir,SIGNED_FILENAME)));
+}
+
+async function readPrivateJson(path: string): Promise<unknown> {
   // Inspect the opened descriptor rather than trusting a separate pathname stat.
-  // Nonblocking open prevents a substituted FIFO from hanging recovery.
-  const fd = await open(join(dir,SIGNED_FILENAME),constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  // Nonblocking open prevents a substituted FIFO from hanging reads.
+  const fd = await open(path,constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = await checkPrivateFile(fd);
-    if (info.size === 0) throw new Error("Empty signing record.");
+    if (info.size === 0) throw new Error("Empty local state file.");
     const bytes = Buffer.alloc(info.size + 1);
     let offset = 0;
     while (offset < bytes.length) {
@@ -86,7 +91,24 @@ export async function readSigningRecord(dir = LOCAL_STATE_DIR) {
       offset += bytesRead;
     }
     const after = await checkPrivateFile(fd);
-    if (offset !== info.size || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs) throw new Error("Signing record changed while reading.");
-    return parseSigningRecord(JSON.parse(bytes.subarray(0,offset).toString("utf8")));
+    if (offset !== info.size || after.size !== info.size || after.mtimeMs !== info.mtimeMs || after.ctimeMs !== info.ctimeMs) throw new Error("Local state changed while reading.");
+    return JSON.parse(bytes.subarray(0,offset).toString("utf8"));
   } finally { await fd.close(); }
+}
+
+/** The unsigned plan is not a signature or approval, but must be read from
+ * an owned, bounded, private file in the trusted local checkout. */
+export async function readMainnetPlan(path = MAINNET_PLAN_PATH): Promise<unknown> {
+  checkDirectory(await lstat(dirname(path)), false);
+  return readPrivateJson(path);
+}
+
+export async function writeMainnetPlan(plan: unknown, path = MAINNET_PLAN_PATH): Promise<void> {
+  checkDirectory(await lstat(dirname(path)), false);
+  const bytes = Buffer.from(JSON.stringify(plan,null,2)+"\n","utf8");
+  if (bytes.length > MAX_RECORD_BYTES) throw new Error("Plan exceeds size limit.");
+  const fd = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try { await checkPrivateFile(fd); await fd.writeFile(bytes); await fd.sync(); }
+  finally { await fd.close(); }
+  await syncDirectory(dirname(path));
 }

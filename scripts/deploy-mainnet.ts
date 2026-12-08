@@ -1,7 +1,8 @@
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
+import { writeMainnetPlan } from "./mainnet-local-state.js";
 import { ContractFactory, JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
@@ -35,7 +36,7 @@ async function main(): Promise<void> {
       createdAt: new Date().toISOString(), status: "unsigned-plan-only"
     };
     await mkdir("deployments", { recursive: true });
-    await writeFile("deployments/base-mainnet-plan.json", JSON.stringify(plan, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+    await writeMainnetPlan(plan);
     console.log(JSON.stringify(plan, null, 2));
     console.log("Plan only. No transaction signed or broadcast. Nonce and fees must be revalidated before deployment.");
   } finally {

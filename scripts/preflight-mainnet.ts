@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { JsonRpcProvider, getAddress, formatEther, ContractFactory } from "ethers";
-import { readFile } from "node:fs/promises";
+import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
 async function main(): Promise<void> {
@@ -18,7 +18,7 @@ async function main(): Promise<void> {
     console.log("Expected deployer:", from);
     console.log("Balance:", formatEther(balance), "ETH");
     if (balance === 0n) throw new Error("Deployment wallet has no ETH.");
-    const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json", "utf8"));
+    const artifact = await readPinnedMainnetArtifact();
     const factory = new ContractFactory(artifact.abi, artifact.bytecode);
     const tx = await factory.getDeployTransaction();
     const gas = await provider.estimateGas({ ...tx, from: from });

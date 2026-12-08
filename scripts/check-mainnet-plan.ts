@@ -1,6 +1,6 @@
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
-import { readFile } from "node:fs/promises";
+import { readMainnetPlan } from "./mainnet-local-state.js";
 import { JsonRpcProvider, getAddress } from "ethers";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { assertPlanStillCurrent, prepareApprovedTransaction } from "./mainnet-signing.js";
@@ -14,7 +14,9 @@ async function main(): Promise<void> {
   const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong chain.");
-    const plan = JSON.parse(await readFile("deployments/base-mainnet-plan.json", "utf8"));
+    const plan = await readMainnetPlan();
+    const planHash = (plan as Record<string, unknown> | null)?.unsignedTransactionHash;
+    if (typeof planHash !== "string") throw new Error("Missing unsigned transaction hash.");
     const artifact = await readPinnedMainnetArtifact();
     const {nonce} = await checkDeploymentAccount(provider, from);
     const [estimatedGas, fees, balance] = await Promise.all([
@@ -25,7 +27,7 @@ async function main(): Promise<void> {
     // The plan's own hash is used solely for internal consistency here.
     // The separate sign-only command requires an independently approved hash.
     const tx = await prepareApprovedTransaction(plan, {
-      from,nonce,now:Date.now(),data:artifact.bytecode,approvedHash:plan?.unsignedTransactionHash,
+      from,nonce,now:Date.now(),data:artifact.bytecode,approvedHash:planHash,
       approvedMaximum:BigInt(cap),balance,estimatedGas,
       currentMaxFeePerGas:fees.maxFeePerGas,currentPriorityFee:fees.maxPriorityFeePerGas
     },liveFeeOracle(provider));
