@@ -1,8 +1,7 @@
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
-import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { JsonRpcProvider, Wallet, getAddress, keccak256 } from "ethers";
-import { assertPlanStillCurrent, prepareApprovedTransaction, signApprovedTransaction } from "./mainnet-signing.js";
+import { refreshApprovedPlan, signApprovedTransaction } from "./mainnet-signing.js";
 import { liveFeeOracle } from "./mainnet-live-fees.js";
 import { readMainnetPlan, reserveSigningState, writeSigningRecord } from "./mainnet-local-state.js";
 
@@ -23,19 +22,13 @@ async function main(): Promise<void> {
     const plan = await readMainnetPlan();
     const artifact = await readPinnedMainnetArtifact();
     const data: string = artifact.bytecode;
-    const {nonce, address: predictedAddress} = await checkDeploymentAccount(provider, from);
-    const gas = await provider.estimateGas({from,data,value:0n});
-    const fees = await provider.getFeeData();
-    if (fees.maxFeePerGas === null || fees.maxPriorityFeePerGas === null) throw new Error("Missing live fees.");
-    const {transaction: tx, buffered} = await prepareApprovedTransaction(plan,{
-      from,nonce,now:Date.now(),data,approvedHash,approvedMaximum:BigInt(cap),
-      balance:await provider.getBalance(from),estimatedGas:gas,
-      currentMaxFeePerGas:fees.maxFeePerGas,currentPriorityFee:fees.maxPriorityFeePerGas
-    },liveFeeOracle(provider));
-    await assertPlanStillCurrent(plan, tx, from, provider, buffered);
+    const approval = {from,data,approvedHash,approvedMaximum:BigInt(cap)};
+    const oracle = liveFeeOracle(provider);
+    await refreshApprovedPlan(plan, approval, provider, oracle);
     await reserveSigningState();
-    // Reservation may itself take time; any failed recheck retains the lock.
-    await assertPlanStillCurrent(plan, tx, from, provider, buffered);
+    // Refresh all fee components, not just the balance against an old quote.
+    // Failed revalidation retains the exclusive reservation.
+    const {transaction: tx, predictedAddress} = await refreshApprovedPlan(plan, approval, provider, oracle);
     const signed = await signApprovedTransaction(wallet,tx,holder);
     await writeSigningRecord({
       status:"signed-only-not-broadcast",raw:signed.raw,hash:signed.hash,unsignedHash:tx.unsignedHash,

@@ -85,3 +85,29 @@ export async function assertPlanStillCurrent(plan: unknown, tx: Transaction, fro
   if ((await reader.getNetwork()).chainId !== 8453n) throw new Error("Deployment network changed.");
   validateMainnetPlan(plan, { from, nonce: account.nonce, bytecodeHash: keccak256(tx.data), now: clock() });
 }
+
+type LivePlanReader = Parameters<typeof assertPlanStillCurrent>[3] & {
+  estimateGas(tx: {from: string; data: string; value: bigint}): Promise<bigint>;
+  getFeeData(): Promise<{maxFeePerGas: bigint | null; maxPriorityFeePerGas: bigint | null}>;
+};
+
+/** Obtain a new quote, including after a signing reservation, without changing
+ * the independently approved unsigned transaction. No state is reserved on-chain. */
+export async function refreshApprovedPlan(plan: unknown, approval: {
+  from: string; data: string; approvedHash: string; approvedMaximum: bigint;
+}, reader: LivePlanReader, oracle: FeeOracle, clock: () => number = Date.now) {
+  if ((await reader.getNetwork()).chainId !== 8453n) throw new Error("Wrong network.");
+  const {nonce, address: predictedAddress} = await checkDeploymentAccount(reader, approval.from);
+  validateMainnetPlan(plan, {from: approval.from, nonce, bytecodeHash: keccak256(approval.data), now: clock()});
+  const [estimatedGas, fees, balance] = await Promise.all([
+    reader.estimateGas({from:approval.from,data:approval.data,value:0n}),
+    reader.getFeeData(), reader.getBalance(approval.from, "latest")
+  ]);
+  if (fees.maxFeePerGas === null || fees.maxPriorityFeePerGas === null) throw new Error("Missing live fees.");
+  const prepared = await prepareApprovedTransaction(plan, {
+    ...approval, nonce, now:clock(), balance, estimatedGas,
+    currentMaxFeePerGas:fees.maxFeePerGas, currentPriorityFee:fees.maxPriorityFeePerGas
+  }, oracle);
+  await assertPlanStillCurrent(plan, prepared.transaction, approval.from, reader, prepared.buffered, clock);
+  return {...prepared, predictedAddress};
+}

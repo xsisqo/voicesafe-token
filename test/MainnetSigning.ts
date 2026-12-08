@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 import { Wallet, Transaction, keccak256, getCreateAddress } from "ethers";
-import { assertPlanStillCurrent, prepareApprovedTransaction, signApprovedTransaction } from "../scripts/mainnet-signing.js";
+import { assertPlanStillCurrent, prepareApprovedTransaction, refreshApprovedPlan, signApprovedTransaction } from "../scripts/mainnet-signing.js";
 const wallet = new Wallet("0x" + "01".repeat(32)); // deterministic test-only key
 const data = "0x60006000";
 const now = Date.parse("2026-07-14T12:00:00Z");
@@ -93,5 +93,45 @@ describe("Final mainnet plan recheck", () => {
         return account.getCode(address);
       }
     }, 1620n, () => time), /expired/);
+  });
+});
+
+describe("Fresh complete quote before local signature", () => {
+  const approval = {from:wallet.address,data,approvedHash:tx.unsignedHash,approvedMaximum:2000n};
+  const reader = () => ({
+    getNetwork: async () => ({chainId:8453n}),
+    getTransactionCount: async (_address:string) => 0,
+    getCode: async (_address:string) => "0x",
+    getBalance: async (_address:string, _tag:"latest"|"pending") => 2000n,
+    estimateGas: async () => 100n,
+    getFeeData: async () => ({maxFeePerGas:10n,maxPriorityFeePerGas:1n})
+  });
+  const refresh = (r = reader(), o = oracle) =>
+    refreshApprovedPlan(plan, approval, r, o, () => now);
+  it("gets new L1 and operator quotes on every validation without changing the approved hash", async () => {
+    let calls = 0;
+    const o = {l1:async (_:bigint)=>BigInt(++calls)*100n,operator:async (_:bigint)=>50n};
+    assert.equal((await refresh(reader(),o)).buffered,1620n);
+    const second = await refresh(reader(),o);
+    assert.equal(second.buffered,1740n);
+    assert.equal(second.transaction.unsignedHash,approval.approvedHash);
+    assert.equal(second.predictedAddress,plan.predictedAddress);
+    assert.equal(calls,2);
+  });
+  it("rejects increased execution fee on refresh", async () => {
+    await refresh();
+    await assert.rejects(refresh({...reader(),getFeeData:async()=>({maxFeePerGas:11n,maxPriorityFeePerGas:1n})}), /Live gas or fee/);
+  });
+  it("rejects increased gas requirement on refresh", async () =>
+    assert.rejects(refresh({...reader(),estimateGas:async()=>101n}), /Live gas or fee/));
+  it("rejects a newly excessive operator fee", async () =>
+    assert.rejects(refresh(reader(),{...oracle,operator:async()=>1000n}), /approved maximum/));
+  it("fails closed if the fresh fee oracle becomes unavailable", async () =>
+    assert.rejects(refresh(reader(),{...oracle,l1:async()=>{throw new Error("oracle unavailable");}}), /oracle unavailable/));
+  it("rejects expiry during the refreshed quote", async () => {
+    let time = now;
+    await assert.rejects(refreshApprovedPlan(plan,approval,reader(),{
+      ...oracle,operator:async()=>{time=now+1800001;return 50n;}
+    },()=>time), /expired/);
   });
 });
