@@ -1,0 +1,35 @@
+name: Base fee smoke
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - 'contracts/**'
+      - '.github/workflows/base-fee-smoke.yml'
+      - 'package*.json'
+      - 'hardhat.config.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-fee-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:clean
+      - name: Query public Base RPC without credentials
+        run: timeout 90s npx --no-install tsx scripts/smoke-mainnet-fees.ts
