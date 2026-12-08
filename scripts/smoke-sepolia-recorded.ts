@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { Contract, JsonRpcProvider, getAddress, getCreateAddress } from "ethers";
+import { Contract, FetchRequest, JsonRpcProvider, getAddress, getCreateAddress } from "ethers";
 
-import { inspectBytecode, collectRecordedSnapshotEvidence, requireRecordedSnapshotEvidence } from "./bytecode-diagnostics.js";
+import { inspectBytecode, collectRecordedSnapshotEvidence, requireRecordedSnapshotEvidence, corroborateHistoricalReceipt } from "./bytecode-diagnostics.js";
 
 async function main(): Promise<void> {
   const record = JSON.parse(await readFile("deployments/base-sepolia.json","utf8"));
@@ -63,6 +63,23 @@ async function main(): Promise<void> {
       }
     });
     console.log("Recorded testnet snapshot diagnostics (not proof of provenance):", JSON.stringify(evidence));
+    if (evidence.canonicalReceiptStatus === "unavailable") {
+      // Fixed public testnet endpoint; no credentials, no writes, no automatic fallback for approval.
+      const request = new FetchRequest("https://base-sepolia-rpc.publicnode.com");
+      request.timeout = 10000;
+      const secondary = new JsonRpcProvider(request, undefined, { batchMaxCount: 1 });
+      try {
+        const corroboration = await corroborateHistoricalReceipt({
+          blockNumber: receipt.blockNumber,
+          blockHash: receipt.blockHash,
+          transactionHash: receipt.hash,
+          readChainId: async () => (await secondary.getNetwork()).chainId,
+          readFinalizedNumber: async () => (await secondary.getBlock("finalized"))?.number ?? null,
+          readBlock: () => secondary.getBlock(receipt.blockNumber)
+        });
+        console.log("Independent public RPC historical receipt corroboration (diagnostic only):", corroboration);
+      } finally { secondary.destroy(); }
+    }
     requireRecordedSnapshotEvidence(creation.exactMatch, evidence);
     console.log("Recorded Base Sepolia contract:",address);
     console.log("Creation receipt, finalized runtime and fixed token supply match. Read-only; no transaction sent.");

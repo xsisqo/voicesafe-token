@@ -82,3 +82,27 @@ export function requireRecordedSnapshotEvidence(
       ", finalized snapshot=" + evidence.finalizedSnapshotStatus +
       ". Diagnostic trailer hints cannot clear this gate.");
 }
+
+/** Read-only corroboration from a second testnet RPC. Never clears the provenance gate. */
+export async function corroborateHistoricalReceipt(input: {
+  blockNumber: number;
+  blockHash: string;
+  transactionHash: string;
+  readChainId: () => Promise<bigint>;
+  readFinalizedNumber: () => Promise<number | null>;
+  readBlock: () => Promise<{ number: number; hash: string | null; transactions: readonly string[] } | null>;
+}): Promise<"match" | "mismatch" | "unavailable"> {
+  try {
+    if (await input.readChainId() !== 84532n) return "mismatch";
+    const finalized = await input.readFinalizedNumber();
+    if (finalized === null || !Number.isSafeInteger(finalized) || finalized < input.blockNumber)
+      return "unavailable";
+    const block = await input.readBlock();
+    if (!block?.hash) return "unavailable";
+    if (block.number !== input.blockNumber || block.hash !== input.blockHash ||
+        !block.transactions.includes(input.transactionHash)) return "mismatch";
+    return "match";
+  } catch {
+    return "unavailable";
+  }
+}

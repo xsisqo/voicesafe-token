@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { inspectBytecode, standardSolidityMetadata, collectRecordedSnapshotEvidence, requireRecordedSnapshotEvidence } from "../scripts/bytecode-diagnostics.js";
+import { inspectBytecode, standardSolidityMetadata, collectRecordedSnapshotEvidence, requireRecordedSnapshotEvidence, corroborateHistoricalReceipt } from "../scripts/bytecode-diagnostics.js";
 
 describe("Read-only bytecode diagnostics", function () {
   it("reports exact equality", function () {
@@ -99,5 +99,46 @@ describe("Standard Solidity metadata diagnostic", function () {
     expect(standardSolidityMetadata("0x6000" + trailer.slice(0, -2))).to.equal(undefined);
     expect(standardSolidityMetadata("0x6000" + trailer.replace("1220", "1221"))).to.equal(undefined);
     expect(standardSolidityMetadata("0x" + trailer)).to.equal(undefined);
+  });
+});
+
+describe("Independent historical receipt corroboration", function () {
+  const blockHash = "0x" + "ab".repeat(32);
+  const transactionHash = "0x" + "cd".repeat(32);
+  const block = { number: 42, hash: blockHash, transactions: [transactionHash] };
+  const input = {
+    blockNumber: 42, blockHash, transactionHash,
+    readChainId: async () => 84532n,
+    readFinalizedNumber: async () => 43,
+    readBlock: async () => block
+  };
+  it("matches the same finalized block and transaction membership", async function () {
+    expect(await corroborateHistoricalReceipt(input)).to.equal("match");
+  });
+  it("rejects a wrong chain without reading historical data", async function () {
+    let read = false;
+    expect(await corroborateHistoricalReceipt({...input, readChainId: async () => 8453n,
+      readBlock: async () => { read = true; return block; }})).to.equal("mismatch");
+    expect(read).to.equal(false);
+  });
+  it("does not accept an unfinalized block", async function () {
+    expect(await corroborateHistoricalReceipt({...input, readFinalizedNumber: async () => 41})).to.equal("unavailable");
+  });
+  it("rejects inconsistent block hashes or numbers", async function () {
+    expect(await corroborateHistoricalReceipt({...input, readBlock: async () => ({...block, hash: transactionHash})})).to.equal("mismatch");
+    expect(await corroborateHistoricalReceipt({...input, readBlock: async () => ({...block, number: 41})})).to.equal("mismatch");
+  });
+  it("rejects a block omitting the deployment transaction", async function () {
+    expect(await corroborateHistoricalReceipt({...input, readBlock: async () => ({...block, transactions: []})})).to.equal("mismatch");
+  });
+  it("preserves unavailable evidence and cannot override the primary gate", async function () {
+    expect(await corroborateHistoricalReceipt({...input, readBlock: async () => null})).to.equal("unavailable");
+    expect(await corroborateHistoricalReceipt({...input, readBlock: async () => { throw Error("pruned"); }})).to.equal("unavailable");
+    const evidence = await collectRecordedSnapshotEvidence({
+      localRuntime:"0x6000", readRuntime:async()=>"0x6000",readMetadata:async()=>true,
+      readCanonicalReceipt:async()=>{throw Error("pruned");},readFinalizedSnapshot:async()=>true
+    });
+    expect(await corroborateHistoricalReceipt(input)).to.equal("match");
+    expect(() => requireRecordedSnapshotEvidence(true,evidence)).to.throw("canonical receipt=unavailable");
   });
 });
