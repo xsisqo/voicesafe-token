@@ -1,6 +1,7 @@
 import "dotenv/config";
+import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
-import { ContractFactory, JsonRpcProvider, getAddress, getCreateAddress, keccak256 } from "ethers";
+import { ContractFactory, JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
 async function main(): Promise<void> {
@@ -13,10 +14,7 @@ async function main(): Promise<void> {
     const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json", "utf8"));
     const factory = new ContractFactory(artifact.abi, artifact.bytecode);
     const tx = await factory.getDeployTransaction();
-    const nonce = await provider.getTransactionCount(from, "pending");
-    if (nonce !== await provider.getTransactionCount(from, "latest")) throw new Error("Outstanding transaction; resolve before planning.");
-    const address = getCreateAddress({ from, nonce });
-    if (await provider.getCode(from) !== "0x" || await provider.getCode(address) !== "0x") throw new Error("Unexpected account or occupied deployment address.");
+    const {nonce, address} = await checkDeploymentAccount(provider, from);
     const gas = await provider.estimateGas({ ...tx, from });
     const cap = process.env.BASE_MAINNET_MAX_FEE_WEI;
     if (!cap || !/^[1-9][0-9]*$/.test(cap)) throw new Error("Explicit positive fee cap in wei required.");
