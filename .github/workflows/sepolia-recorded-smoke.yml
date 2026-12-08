@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/smoke-sepolia-recorded.ts'
+      - 'scripts/bytecode-diagnostics.ts'
       - 'deployments/base-sepolia.json'
       - 'contracts/**'
       - '.github/workflows/sepolia-recorded-smoke.yml'

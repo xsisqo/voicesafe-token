@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { Contract, JsonRpcProvider, getAddress, getCreateAddress, keccak256 } from "ethers";
+import { Contract, JsonRpcProvider, getAddress, getCreateAddress } from "ethers";
+
+import { inspectBytecode } from "./bytecode-diagnostics.js";
 
 async function main(): Promise<void> {
   const record = JSON.parse(await readFile("deployments/base-sepolia.json","utf8"));
@@ -34,10 +36,8 @@ async function main(): Promise<void> {
       throw new Error("Recorded testnet block identity mismatch.");
     if (finalized.number < receipt.blockNumber)
       throw new Error("Recorded testnet creation is not finalized.");
-    const creationHash = keccak256(tx.data);
-    const expectedCreationHash = keccak256(artifact.bytecode);
-    if (creationHash !== expectedCreationHash)
-      throw new Error("Recorded testnet creation bytecode mismatch: chain " + creationHash + ", clean build " + expectedCreationHash);
+    const creation = inspectBytecode(tx.data, artifact.bytecode);
+    console.log("Creation bytecode diagnostic (exact equality required):", JSON.stringify(creation));
     const blockTag = finalized.number;
     const token = new Contract(address,artifact.abi,provider);
     const [code,name,symbol,decimals,totalSupply] = await Promise.all([
@@ -49,13 +49,15 @@ async function main(): Promise<void> {
     ]);
     if (canonical?.hash !== receipt.blockHash || snapshot?.hash !== finalized.hash)
       throw new Error("Recorded testnet canonical block or finalized snapshot changed.");
-    const runtimeHash = keccak256(code);
-    const expectedRuntimeHash = keccak256(artifact.deployedBytecode);
-    if (runtimeHash !== expectedRuntimeHash)
-      throw new Error("Recorded testnet runtime bytecode mismatch: chain " + runtimeHash + ", clean build " + expectedRuntimeHash);
-    if (name !== "VoiceSafe Token" || symbol !== "VSAFE" || decimals !== 18n ||
-        totalSupply !== 100_000_000n * 10n ** 18n)
-      throw new Error("Recorded testnet token metadata or fixed supply mismatch.");
+    const runtime = inspectBytecode(code, artifact.deployedBytecode);
+    console.log("Runtime bytecode diagnostic (exact equality required):", JSON.stringify(runtime));
+    const metadataMatches = name === "VoiceSafe Token" && symbol === "VSAFE" && decimals === 18n &&
+        totalSupply === 100_000_000n * 10n ** 18n;
+    console.log("Recorded finalized token metadata and supply match:", metadataMatches);
+    if (!creation.exactMatch || !runtime.exactMatch || !metadataMatches)
+      throw new Error("Recorded testnet provenance check failed: exact creation=" + creation.exactMatch +
+        ", exact runtime=" + runtime.exactMatch + ", metadata=" + metadataMatches +
+        ". Diagnostic trailer hints cannot clear this gate.");
     console.log("Recorded Base Sepolia contract:",address);
     console.log("Creation receipt, finalized runtime and fixed token supply match. Read-only; no transaction sent.");
   } finally { provider.destroy(); }
