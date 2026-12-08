@@ -34,6 +34,23 @@ jobs:
       - name: Compile contracts
         run: npm run compile
 
+      - name: Check unchanged VSAFE contract bytecode
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { createHash } from "node:crypto";
+            const a = JSON.parse(readFileSync("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json","utf8"));
+            const expected = {
+              bytecode: "a0c3935cfa852df29e395990f89f605ea0b2a9ea8f776db0fdb822387e16a57e",
+              deployedBytecode: "83bdda7d09546273e66ee5eda55b3db853b32e561f14c5c2784e4f0b5f9e4fd7"
+            };
+            for (const [k,v] of Object.entries(expected)) {
+              if (typeof a[k] !== "string" || !/^0x[0-9a-f]+$/i.test(a[k]) ||
+                  createHash("sha256").update(a[k]).digest("hex") !== v)
+                throw Error("Unexpected VSAFE " + k + " fingerprint");
+            }
+          '
+
       - name: Type-check project
         run: npm run typecheck
 

@@ -47,3 +47,11 @@ These are hypothetical accounting categories, not current balances or an approve
 - Separate trading/liquidity authorization and test evidence. Public sale is a distinct release decision.
 
 No production secrets, signed transactions, approvals or funds belong in this repository.
+
+## Dependency remediation evidence — 2026-12-08
+
+The non-forced candidate run [48002016458](https://github.com/xsisqo/voicesafe-token/actions/runs/48002016458) produced an artifact whose baseline merge tree equals head `5a91d19`. Compilation, type checking, tests and exact creation/runtime SHA-256 comparisons passed. Its overall audit still failed: 35 -> 24 reported vulnerable package entries (critical 1 -> 0; high 22 -> 19), including a new transitive high-severity network-helpers finding. The broad candidate upgrades Hardhat 3.9.1 to 3.24.0 and changes numerous packages; it is not applied wholesale.
+
+The first focused lockfile patch selects only the compatible candidate entries for cross-spawn 7.1.2, brace-expansion 2.1.8 and 1.1.22, and js-yaml 4.3.3, retaining existing dependency ranges and the compiler/toolchain versions. Fresh CI and audit must confirm this exact subset. The CI gate additionally pins both default-build artifact fingerprints from the baseline evidence; any change must be independently reviewed, not waived. These fingerprints do not establish correspondence to the historical Sepolia deployment.
+
+Remaining high-severity findings (including pinned dependencies, transport and validation libraries) require further remediation and independent assessment. Do not use the proposed npm forced downgrade to Hardhat 2.x or bypass the audit. No production signing, broadcast, liquidity or sale authorization.
