@@ -32,9 +32,14 @@ async function main(): Promise<void> {
       provider.getCode(record.predictedAddress,blockTag),
       token.name({blockTag}),token.symbol({blockTag}),token.decimals({blockTag}),token.totalSupply({blockTag})
     ]);
+    // Recheck the receipt and finalized snapshot after reading historical state.
+    const [canonicalAfter, finalizedAfter] = await Promise.all([
+      provider.getBlock(receipt.blockNumber), provider.getBlock(blockTag)
+    ]);
+    if (!finalized.hash || finalizedAfter?.hash !== finalized.hash || canonicalAfter?.hash !== receipt.blockHash) throw new Error("Finalized snapshot changed.");
     address = requireFinalizedVerification({
       chainId:chain.chainId,from,nonce:record.tx.nonce,address:record.predictedAddress,hash:record.hash,
-      receipt,canonicalBlockHash:canonical.hash,finalizedBlock:blockTag,
+      receipt,canonicalBlockHash:canonicalAfter.hash,finalizedBlock:blockTag,
       runtimeHash:keccak256(code),expectedRuntimeHash:keccak256(artifact.deployedBytecode),
       name,symbol,decimals,totalSupply
     });
