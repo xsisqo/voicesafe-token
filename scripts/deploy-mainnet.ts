@@ -16,7 +16,7 @@ async function main(): Promise<void> {
     const nonce = await provider.getTransactionCount(from, "pending");
     if (nonce !== await provider.getTransactionCount(from, "latest")) throw new Error("Outstanding transaction; resolve before planning.");
     const address = getCreateAddress({ from, nonce });
-    if (await provider.getCode(address) !== "0x") throw new Error("Predicted address already contains code.");
+    if (await provider.getCode(from) !== "0x" || await provider.getCode(address) !== "0x") throw new Error("Unexpected account or occupied deployment address.");
     const gas = await provider.estimateGas({ ...tx, from });
     const cap = process.env.BASE_MAINNET_MAX_FEE_WEI;
     if (!cap || !/^[1-9][0-9]*$/.test(cap)) throw new Error("Explicit positive fee cap in wei required.");
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
       createdAt: new Date().toISOString(), status: "unsigned-plan-only"
     };
     await mkdir("deployments", { recursive: true });
-    await writeFile("deployments/base-mainnet-plan.json", JSON.stringify(plan, null, 2) + "\n", { flag: "wx" });
+    await writeFile("deployments/base-mainnet-plan.json", JSON.stringify(plan, null, 2) + "\n", { flag: "wx", mode: 0o600 });
     console.log(JSON.stringify(plan, null, 2));
     console.log("Plan only. No transaction signed or broadcast. Nonce and fees must be revalidated before deployment.");
   } finally {
