@@ -2,7 +2,7 @@ import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { readSigningRecord } from "./mainnet-local-state.js";
-import { classifyRecovery } from "./mainnet-recovery.js";
+import { classifyRecovery, requireRecoveryTransaction, stableRecoveryFinality } from "./mainnet-recovery.js";
 
 async function main(): Promise<void> {
   const expected = process.env.BASE_MAINNET_EXPECTED_DEPLOYER;
@@ -20,15 +20,21 @@ async function main(): Promise<void> {
       provider.getTransactionCount(record.from!,"pending"),
       provider.getBlock("finalized").catch(()=>null)
     ]);
+    requireRecoveryTransaction({hash:record.hash,from:record.from!,nonce:record.tx.nonce,bytecodeHash:record.bytecodeHash}, observed,
+      receipt ? {number:receipt.blockNumber,hash:receipt.blockHash} : null);
     // Inspect runtime at the receipt block, then recheck its canonical hash.
     // No receipt means the current code is only evidence of a possible conflict.
     const code = await provider.getCode(record.predictedAddress,receipt?.blockNumber ?? "latest");
-    const canonical = receipt ? await provider.getBlock(receipt.blockNumber) : null;
+    const [canonical, finalizedAfter] = await Promise.all([
+      receipt ? provider.getBlock(receipt.blockNumber) : Promise.resolve(null),
+      finalized ? provider.getBlock(finalized.number) : Promise.resolve(null)
+    ]);
+    const finalizedBlock = stableRecoveryFinality(finalized, finalizedAfter);
     const result = classifyRecovery({
       nonce:record.tx.nonce,latestNonce,pendingNonce,knownTransaction:observed !== null,
       hasCode:code !== "0x",codeMatches:keccak256(code) === keccak256(artifact.deployedBytecode),
-      receipt:receipt ? {status:receipt.status,addressMatches:receipt.contractAddress === record.predictedAddress && receipt.from === record.from,blockNumber:receipt.blockNumber,canonical:!!canonical && canonical.hash === receipt.blockHash,identityMatches:receipt.hash === record.hash && receipt.from === record.from && receipt.to === null} : null,
-      finalizedBlock:finalized?.number ?? null
+      receipt:receipt ? {status:receipt.status,addressMatches:receipt.contractAddress === record.predictedAddress && receipt.from === record.from,blockNumber:receipt.blockNumber,canonical:!!canonical && canonical.number === receipt.blockNumber && canonical.hash === receipt.blockHash && canonical.transactions.includes(record.hash),identityMatches:receipt.hash === record.hash && receipt.from === record.from && receipt.to === null} : null,
+      finalizedBlock
     });
     console.log("Deployment transaction:",record.hash);
     console.log("Predicted address:",record.predictedAddress);
