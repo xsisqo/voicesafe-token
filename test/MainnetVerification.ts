@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe,it } from "mocha";
-import { getCreateAddress } from "ethers";
-import { requireFinalizedVerification, type VerificationEvidence } from "../scripts/mainnet-verification.js";
+import { getCreateAddress, keccak256 } from "ethers";
+import { requireFinalizedVerification, requireRecordedCreation, type CreationEvidence, type VerificationEvidence } from "../scripts/mainnet-verification.js";
 const from = "0x0000000000000000000000000000000000000001";
 const address = getCreateAddress({from,nonce:2});
 const hash = "0x"+"ab".repeat(32);
@@ -19,4 +19,17 @@ describe("Mainnet explorer verification gate",()=>{
     wrongSupply:{totalSupply:1n}, wrongSymbol:{symbol:"OTHER"}, wrongDecimals:{decimals:6n},
     wrongName:{name:"Other"}
   })) it("rejects "+label,()=>assert.throws(()=>requireFinalizedVerification({...good,...patch})));
+});
+
+describe("Independent mainnet creation evidence",()=>{
+  const data = "0x6000";
+  const tx = {hash,from,to:null,nonce:2,chainId:8453n,type:2,value:0n,data,blockHash,blockNumber:20};
+  const evidence: CreationEvidence = {hash,from,nonce:2,bytecodeHash:keccak256(data),blockHash,blockNumber:20,tx};
+  it("accepts matching creation evidence",()=>assert.doesNotThrow(()=>requireRecordedCreation(evidence)));
+  it("rejects a missing transaction",()=>assert.throws(()=>requireRecordedCreation({...evidence,tx:null})));
+  for (const [label,patch] of Object.entries({
+    wrongHash:{hash:blockHash}, wrongChain:{chainId:84532n}, wrongSender:{from:address},
+    wrongNonce:{nonce:3}, notCreation:{to:address}, wrongType:{type:0}, nonzeroValue:{value:1n},
+    wrongData:{data:"0x6001"}, wrongBlockHash:{blockHash:hash}, wrongBlockNumber:{blockNumber:21}
+  })) it("rejects "+label,()=>assert.throws(()=>requireRecordedCreation({...evidence,tx:{...tx,...patch}})));
 });
