@@ -30,7 +30,8 @@ describe("Mainnet workflow rehearsal (offline, no real signatures or RPC)",()=>{
         gasLimit:quote.gasLimit.toString(),maxFeePerGas:"10",maxPriorityFeePerGas:"1",unsignedTransactionHash:quote.transaction.unsignedHash};
       const input={...feeInput,from,now,approvedHash:plan.unsignedTransactionHash,currentMaxFeePerGas:10n,currentPriorityFee:1n};
       await assert.rejects(prepareApprovedTransaction(plan,{...input,nonce:nonce+1},oracle));
-      const approved=await prepareApprovedTransaction(plan,input,oracle);
+      const {transaction: approved, buffered}=await prepareApprovedTransaction(plan,input,oracle);
+      assert.equal(buffered,quote.buffered);
       await reserveSigningState(dir);
       const signed=await signApprovedTransaction(wallet,approved,from);
       await writeSigningRecord({status:"signed-only-not-broadcast",raw:signed.raw,hash:signed.hash,unsignedHash:approved.unsignedHash,from,predictedAddress,bytecodeHash:plan.bytecodeHash},dir);

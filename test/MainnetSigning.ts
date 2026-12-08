@@ -11,7 +11,8 @@ const plan = {chainId:8453,status:"unsigned-plan-only",from:wallet.address,nonce
 const oracle = {l1:async (_:bigint)=>100n,operator:async (_:bigint)=>50n};
 describe("Local mainnet signing safeguards",()=>{
   it("reconstructs and signs only the approved transaction",async()=>{
-    const approved=await prepareApprovedTransaction(plan,input,oracle);
+    const {transaction: approved, buffered}=await prepareApprovedTransaction(plan,input,oracle);
+    assert.equal(buffered,1620n);
     const signed=await signApprovedTransaction(wallet,approved,wallet.address);
     assert.equal(Transaction.from(signed.raw).from,wallet.address);
     assert.equal(Transaction.from(signed.raw).unsignedHash,tx.unsignedHash);
@@ -37,7 +38,9 @@ describe("Local mainnet signing safeguards",()=>{
       assert.rejects(prepareApprovedTransaction({...plan,...patch},input,oracle)));
   }
   it("accepts a changed live oracle quote within the independently approved cap",async()=>{
-    assert.equal((await prepareApprovedTransaction(plan,input,{...oracle,l1:async()=>200n})).unsignedHash,tx.unsignedHash);
+    const prepared=await prepareApprovedTransaction(plan,input,{...oracle,l1:async()=>200n});
+    assert.equal(prepared.transaction.unsignedHash,tx.unsignedHash);
+    assert.equal(prepared.buffered,1740n);
   });
   it("rejects another initial holder",async()=>assert.rejects(signApprovedTransaction(wallet,tx,"0x0000000000000000000000000000000000000001")));
 });
@@ -45,14 +48,41 @@ describe("Local mainnet signing safeguards",()=>{
 describe("Final mainnet plan recheck", () => {
   const reader = (nonce = 0, occupied = false) => ({
     getTransactionCount: async (account: string) => account === wallet.address ? nonce : 0,
-    getCode: async (account: string) => occupied && account !== wallet.address ? "0x60" : "0x"
+    getCode: async (account: string) => occupied && account !== wallet.address ? "0x60" : "0x",
+    getBalance: async (_address: string, _tag: "latest" | "pending") => 2000n,
+    getNetwork: async () => ({chainId: 8453n})
   });
   it("accepts unchanged account and current plan", async () =>
-    assert.doesNotReject(assertPlanStillCurrent(plan, tx, wallet.address, reader(), () => now)));
+    assert.doesNotReject(assertPlanStillCurrent(plan, tx, wallet.address, reader(), 1620n, () => now)));
   it("rejects a nonce change after the fee quote", async () =>
-    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, reader(1), () => now), /nonce changed/));
+    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, reader(1), 1620n, () => now), /nonce changed/));
   it("rejects a newly occupied destination", async () =>
-    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, reader(0, true), () => now), /Occupied/));
+    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, reader(0, true), 1620n, () => now), /Occupied/));
+  for (const tag of ["latest", "pending"] as const) {
+    it("rejects a balance shortfall in " + tag, async () =>
+      assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, {
+        ...reader(), getBalance: async (_, blockTag) => blockTag === tag ? 1619n : 2000n
+      }, 1620n, () => now), /balance/));
+  }
+  it("rejects a changed chain", async () =>
+    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, {
+      ...reader(), getNetwork: async () => ({chainId: 84532n})
+    }, 1620n, () => now), /network/));
+  it("rejects an invalid live budget", async () =>
+    assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, reader(), 0n, () => now), /budget/));
+  it("accepts balances exactly equal to the latest buffered quote", async () =>
+    assert.doesNotReject(assertPlanStillCurrent(plan, tx, wallet.address, {
+      ...reader(), getBalance: async () => 1620n
+    }, 1620n, () => now)));
+  it("checks expiry after the final network lookup", async () => {
+    let time = now;
+    await assert.rejects(assertPlanStillCurrent(plan, tx, wallet.address, {
+      ...reader(), getNetwork: async () => {
+        time = now + 1800001;
+        return {chainId: 8453n};
+      }
+    }, 1620n, () => time), /expired/);
+  });
   it("checks expiry after the asynchronous account lookup", async () => {
     let time = now;
     const account = reader();
@@ -62,6 +92,6 @@ describe("Final mainnet plan recheck", () => {
         time = now + 1800001;
         return account.getCode(address);
       }
-    }, () => time), /expired/);
+    }, 1620n, () => time), /expired/);
   });
 });

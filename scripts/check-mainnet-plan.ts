@@ -26,12 +26,12 @@ async function main(): Promise<void> {
     if (fees.maxFeePerGas === null || fees.maxPriorityFeePerGas === null) throw new Error("Missing live fees.");
     // The plan's own hash is used solely for internal consistency here.
     // The separate sign-only command requires an independently approved hash.
-    const tx = await prepareApprovedTransaction(plan, {
+    const {transaction: tx, buffered} = await prepareApprovedTransaction(plan, {
       from,nonce,now:Date.now(),data:artifact.bytecode,approvedHash:planHash,
       approvedMaximum:BigInt(cap),balance,estimatedGas,
       currentMaxFeePerGas:fees.maxFeePerGas,currentPriorityFee:fees.maxPriorityFeePerGas
     },liveFeeOracle(provider));
-    await assertPlanStillCurrent(plan, tx, from, provider);
+    await assertPlanStillCurrent(plan, tx, from, provider, buffered);
     console.log("Read-only plan consistency and live fee check passed. No approval, signature or broadcast.");
     console.log("Unsigned transaction hash:", tx.unsignedHash);
   } finally { provider.destroy(); }

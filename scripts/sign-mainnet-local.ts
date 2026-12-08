@@ -3,7 +3,6 @@ import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { JsonRpcProvider, Wallet, getAddress, keccak256 } from "ethers";
 import { assertPlanStillCurrent, prepareApprovedTransaction, signApprovedTransaction } from "./mainnet-signing.js";
-import { validateMainnetPlan } from "./mainnet-plan-validation.js";
 import { liveFeeOracle } from "./mainnet-live-fees.js";
 import { readMainnetPlan, reserveSigningState, writeSigningRecord } from "./mainnet-local-state.js";
 
@@ -28,15 +27,15 @@ async function main(): Promise<void> {
     const gas = await provider.estimateGas({from,data,value:0n});
     const fees = await provider.getFeeData();
     if (fees.maxFeePerGas === null || fees.maxPriorityFeePerGas === null) throw new Error("Missing live fees.");
-    const tx = await prepareApprovedTransaction(plan,{
+    const {transaction: tx, buffered} = await prepareApprovedTransaction(plan,{
       from,nonce,now:Date.now(),data,approvedHash,approvedMaximum:BigInt(cap),
       balance:await provider.getBalance(from),estimatedGas:gas,
       currentMaxFeePerGas:fees.maxFeePerGas,currentPriorityFee:fees.maxPriorityFeePerGas
     },liveFeeOracle(provider));
-    await assertPlanStillCurrent(plan, tx, from, provider);
+    await assertPlanStillCurrent(plan, tx, from, provider, buffered);
     await reserveSigningState();
-    // Reservation may itself take time; if expired, retain the lock and stop.
-    validateMainnetPlan(plan, {from, nonce, bytecodeHash: keccak256(data), now: Date.now()});
+    // Reservation may itself take time; any failed recheck retains the lock.
+    await assertPlanStillCurrent(plan, tx, from, provider, buffered);
     const signed = await signApprovedTransaction(wallet,tx,holder);
     await writeSigningRecord({
       status:"signed-only-not-broadcast",raw:signed.raw,hash:signed.hash,unsignedHash:tx.unsignedHash,

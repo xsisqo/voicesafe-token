@@ -13,7 +13,7 @@ export async function prepareApprovedTransaction(plan: unknown, input: {
   from: string; nonce: number; now: number; data: string; approvedHash: string;
   approvedMaximum: bigint; balance: bigint; estimatedGas: bigint;
   currentMaxFeePerGas: bigint; currentPriorityFee: bigint;
-}, oracle: FeeOracle): Promise<Transaction> {
+}, oracle: FeeOracle): Promise<{transaction: Transaction; buffered: bigint}> {
   validateMainnetPlan(plan, {...input, bytecodeHash: keccak256(input.data)});
   const p = plan as Record<string, unknown>;
   if (wei(p.approvedMaximumWei) !== input.approvedMaximum) throw new Error("Approved fee cap changed.");
@@ -48,10 +48,10 @@ export async function prepareApprovedTransaction(plan: unknown, input: {
     oracle.l1(BigInt(getBytes(tx.unsignedSerialized).length)), oracle.operator(gasLimit)
   ]);
   if (typeof l1Data !== "bigint" || typeof operator !== "bigint") throw new Error("Invalid oracle response.");
-  validateMainnetFeeBudget({
+  const buffered = validateMainnetFeeBudget({
     execution: gasLimit * maxFeePerGas, l1Data, operator, balance: input.balance, approvedMaximum: input.approvedMaximum
   });
-  return tx;
+  return {transaction: tx, buffered};
 }
 
 export async function signApprovedTransaction(wallet: Wallet, tx: Transaction, expectedHolder: string): Promise<{raw: string; hash: string}> {
@@ -71,8 +71,17 @@ export async function signApprovedTransaction(wallet: Wallet, tx: Transaction, e
  * This is advisory, not a reservation of blockchain state.
  */
 export async function assertPlanStillCurrent(plan: unknown, tx: Transaction, from: string,
-  reader: Parameters<typeof checkDeploymentAccount>[0], clock: () => number = Date.now): Promise<void> {
-  const account = await checkDeploymentAccount(reader, from);
+  reader: Parameters<typeof checkDeploymentAccount>[0] & {
+    getBalance(address: string, blockTag: "latest" | "pending"): Promise<bigint>;
+    getNetwork(): Promise<{chainId: bigint}>;
+  }, buffered: bigint, clock: () => number = Date.now): Promise<void> {
+  if (typeof buffered !== "bigint" || buffered <= 0n) throw new Error("Invalid live fee budget.");
+  const [account, latestBalance, pendingBalance] = await Promise.all([
+    checkDeploymentAccount(reader, from), reader.getBalance(from, "latest"), reader.getBalance(from, "pending")
+  ]);
   if (account.nonce !== tx.nonce) throw new Error("Deployment nonce changed during validation.");
+  if (typeof latestBalance !== "bigint" || typeof pendingBalance !== "bigint" ||
+      latestBalance < buffered || pendingBalance < buffered) throw new Error("Deployment balance changed or insufficient.");
+  if ((await reader.getNetwork()).chainId !== 8453n) throw new Error("Deployment network changed.");
   validateMainnetPlan(plan, { from, nonce: account.nonce, bytecodeHash: keccak256(tx.data), now: clock() });
 }
