@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { Contract, JsonRpcProvider, getAddress, getCreateAddress } from "ethers";
 
-import { inspectBytecode } from "./bytecode-diagnostics.js";
+import { inspectBytecode, collectRecordedSnapshotEvidence, requireRecordedSnapshotEvidence } from "./bytecode-diagnostics.js";
 
 async function main(): Promise<void> {
   const record = JSON.parse(await readFile("deployments/base-sepolia.json","utf8"));
@@ -40,24 +40,26 @@ async function main(): Promise<void> {
     console.log("Creation bytecode diagnostic (exact equality required):", JSON.stringify(creation));
     const blockTag = finalized.number;
     const token = new Contract(address,artifact.abi,provider);
-    const [code,name,symbol,decimals,totalSupply] = await Promise.all([
-      provider.getCode(address,blockTag),token.name({blockTag}),token.symbol({blockTag}),
-      token.decimals({blockTag}),token.totalSupply({blockTag})
-    ]);
-    const [canonical,snapshot] = await Promise.all([
-      provider.getBlock(receipt.blockNumber),provider.getBlock(blockTag)
-    ]);
-    if (canonical?.hash !== receipt.blockHash || snapshot?.hash !== finalized.hash)
-      throw new Error("Recorded testnet canonical block or finalized snapshot changed.");
-    const runtime = inspectBytecode(code, artifact.deployedBytecode);
-    console.log("Runtime bytecode diagnostic (exact equality required):", JSON.stringify(runtime));
-    const metadataMatches = name === "VoiceSafe Token" && symbol === "VSAFE" && decimals === 18n &&
-        totalSupply === 100_000_000n * 10n ** 18n;
-    console.log("Recorded finalized token metadata and supply match:", metadataMatches);
-    if (!creation.exactMatch || !runtime.exactMatch || !metadataMatches)
-      throw new Error("Recorded testnet provenance check failed: exact creation=" + creation.exactMatch +
-        ", exact runtime=" + runtime.exactMatch + ", metadata=" + metadataMatches +
-        ". Diagnostic trailer hints cannot clear this gate.");
+    const evidence = await collectRecordedSnapshotEvidence({
+      localRuntime: artifact.deployedBytecode,
+      readRuntime: () => provider.getCode(address,blockTag),
+      readMetadata: async () => {
+        const [name,symbol,decimals,totalSupply] = await Promise.all([
+          token.name({blockTag}),token.symbol({blockTag}),
+          token.decimals({blockTag}),token.totalSupply({blockTag})
+        ]);
+        return name === "VoiceSafe Token" && symbol === "VSAFE" && decimals === 18n &&
+          totalSupply === 100_000_000n * 10n ** 18n;
+      },
+      readCanonicalReceipt: async () => (await provider.getBlock(receipt.blockNumber))?.hash === receipt.blockHash,
+      // Re-read after the other evidence below; the first snapshot hash alone is not sufficient.
+      readFinalizedSnapshot: async () => (await provider.getBlock(blockTag))?.hash === finalized.hash
+    });
+    console.log("Recorded testnet snapshot diagnostics (not proof of provenance):", JSON.stringify(evidence));
+    // Re-read snapshot after all parallel queries to detect a changed canonical snapshot.
+    if ((await provider.getBlock(blockTag))?.hash !== finalized.hash)
+      throw new Error("Recorded testnet finalized snapshot changed after diagnostic reads.");
+    requireRecordedSnapshotEvidence(creation.exactMatch, evidence);
     console.log("Recorded Base Sepolia contract:",address);
     console.log("Creation receipt, finalized runtime and fixed token supply match. Read-only; no transaction sent.");
   } finally { provider.destroy(); }
