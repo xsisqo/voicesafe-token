@@ -1,6 +1,7 @@
 import "dotenv/config";
+import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { readFile } from "node:fs/promises";
-import { JsonRpcProvider, Wallet, getAddress, getCreateAddress, keccak256 } from "ethers";
+import { JsonRpcProvider, Wallet, getAddress, keccak256 } from "ethers";
 import { prepareApprovedTransaction, signApprovedTransaction } from "./mainnet-signing.js";
 import { liveFeeOracle } from "./mainnet-live-fees.js";
 import { reserveSigningState, writeSigningRecord } from "./mainnet-local-state.js";
@@ -22,11 +23,7 @@ async function main(): Promise<void> {
     const plan = JSON.parse(await readFile("deployments/base-mainnet-plan.json","utf8"));
     const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json","utf8"));
     const data: string = artifact.bytecode;
-    const nonce = await provider.getTransactionCount(from,"pending");
-    const predictedAddress = getCreateAddress({from,nonce});
-    if (nonce !== await provider.getTransactionCount(from,"latest") ||
-        await provider.getCode(predictedAddress) !== "0x" ||
-        await provider.getCode(from) !== "0x") throw new Error("Unexpected account or pending transaction.");
+    const {nonce, address: predictedAddress} = await checkDeploymentAccount(provider, from);
     const gas = await provider.estimateGas({from,data,value:0n});
     const fees = await provider.getFeeData();
     if (fees.maxFeePerGas === null || fees.maxPriorityFeePerGas === null) throw new Error("Missing live fees.");
