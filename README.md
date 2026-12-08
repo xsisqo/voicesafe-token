@@ -131,13 +131,38 @@ MIT
 
 ## Base mainnet preparation (not a release)
 
-The mainnet workflow is currently read-only. Configure BASE_MAINNET_RPC_URL and BASE_MAINNET_EXPECTED_DEPLOYER locally. For preflight only, configure BASE_MAINNET_PRIVATE_KEY in an ignored local environment file; never share it. Run:
+Mainnet planning and recovery are read-only; a separate, deliberately disabled local signing tool exists. There is no broadcast command. Never run any signing workflow in CI or on a shared machine.
+
+### Read-only preparation
+
+Configure BASE_MAINNET_RPC_URL, BASE_MAINNET_EXPECTED_DEPLOYER and a positive BASE_MAINNET_MAX_FEE_WEI locally. The cap is an integer in wei, not ETH. The planning command does not need a private key. The optional preflight command currently checks a local signer as well.
 
 ```bash
+npm ci
 npm run build:clean
 npm run preflight:base-mainnet
 npm run plan:base-mainnet
 npm run check:base-mainnet-plan
-````
+```
 
-The plan expires after 30 minutes. Do not overwrite or delete a plan to retry an uncertain broadcast. No broadcast is implemented yet. Execution gas estimates exclude L1 data and operator fees. Before implementing or enabling broadcast, require a full fee budget, durable transaction recovery, explicit approval of the intended initial holder, passing tests, independent security review and legal release assessment. Never store signed raw transactions or private keys in Git. The mainnet Hardhat network deliberately has no configured signing accounts.
+The plan expires after 30 minutes. The estimate includes an L2 gas limit with 20% margin, L1 data and operator fee oracle estimates, and a further 20% budget margin. Network fees can change; this is not a guarantee of total costs at inclusion. RPC failures must stop the workflow. The initial holder receives the entire supply and must be approved independently.
+
+### Local signing and recovery
+
+Do not sign until independent security review and explicit holder, fee and transaction approvals have been obtained. On a private POSIX machine, the sign-only workflow requires BASE_MAINNET_SIGN_ONLY=true, BASE_MAINNET_APPROVED_INITIAL_HOLDER, BASE_MAINNET_APPROVED_UNSIGNED_HASH and a locally protected key matching the expected deployer. Never share keys or signatures. The command `npm run sign:base-mainnet:local` reserves an exclusive directory and persists a private signed record. A signed raw transaction can be broadcast by anyone who obtains it; protect it like a secret. The signing command itself never broadcasts.
+
+If signing is interrupted, preserve the directory and record. Never delete or overwrite state to retry an uncertain transaction. `npm run recover:base-mainnet` inspects the recorded hash, nonce, code and receipt without signing or sending. A missing receipt is not evidence that no broadcast occurred. A separate authorized release procedure is still required; none is provided by this project at present.
+
+### Explorer verification (after a separately authorized deployment)
+
+With a valid BASESCAN_API_KEY and the original private signing record, run:
+
+```bash
+npm run verify:base-mainnet:recorded
+```
+
+The command rebuilds clean artifacts, checks chain 8453, expected deployer, creation bytecode, recorded transaction receipt and canonical block, finalized runtime bytecode and token metadata/supply before invoking the explorer verifier. Explorer submission is not a blockchain transaction. No arbitrary address is accepted. Actual mainnet verification cannot be claimed until a separately authorized deployment has finalized and the explorer has confirmed the source.
+
+### Release gates
+
+See [release preparation draft](docs/mainnet-release-draft.md) for proposed tokenomics, white-paper inputs and trading integration. It is an engineering planning document, not a public offer. Independent security review, legal classification and release assessment, explicit approval of the deployment and holder, and separate approval of any liquidity or sale are mandatory. Never commit signed transactions or keys. The mainnet Hardhat network has no configured signing accounts.
