@@ -1,0 +1,46 @@
+import "dotenv/config";
+import { readFile } from "node:fs/promises";
+import { Contract, JsonRpcProvider, getAddress, keccak256 } from "ethers";
+import { readSigningRecord } from "./mainnet-local-state.js";
+import { requireFinalizedVerification } from "./mainnet-verification.js";
+import { createHardhatCommandRunner, runCleanBuild } from "./hardhat-workflows.js";
+import { requireBaseScanApiKey } from "./verification-utils.js";
+
+async function main(): Promise<void> {
+  const expected = process.env.BASE_MAINNET_EXPECTED_DEPLOYER;
+  if (!expected) throw new Error("Expected holder required.");
+  requireBaseScanApiKey(process.env.BASESCAN_API_KEY);
+  const record = await readSigningRecord();
+  const run = createHardhatCommandRunner();
+  runCleanBuild(run);
+  const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json","utf8"));
+  const from = getAddress(expected);
+  if (record.from !== from || record.bytecodeHash !== keccak256(artifact.bytecode)) throw new Error("Unexpected signing record.");
+  const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
+  let address: string;
+  try {
+    const chain = await provider.getNetwork();
+    if (chain.chainId !== 8453n) throw new Error("Wrong network.");
+    const receipt = await provider.getTransactionReceipt(record.hash);
+    const finalized = await provider.getBlock("finalized");
+    if (!receipt || !finalized || finalized.number < receipt.blockNumber) throw new Error("Deployment not finalized.");
+    const canonical = await provider.getBlock(receipt.blockNumber);
+    if (!canonical || canonical.hash !== receipt.blockHash) throw new Error("Receipt is not canonical.");
+    const blockTag = finalized.number;
+    const token = new Contract(record.predictedAddress,artifact.abi,provider);
+    const [code,name,symbol,decimals,totalSupply] = await Promise.all([
+      provider.getCode(record.predictedAddress,blockTag),
+      token.name({blockTag}),token.symbol({blockTag}),token.decimals({blockTag}),token.totalSupply({blockTag})
+    ]);
+    address = requireFinalizedVerification({
+      chainId:chain.chainId,from,nonce:record.tx.nonce,address:record.predictedAddress,hash:record.hash,
+      receipt,canonicalBlockHash:canonical.hash,finalizedBlock:blockTag,
+      runtimeHash:keccak256(code),expectedRuntimeHash:keccak256(artifact.deployedBytecode),
+      name,symbol,decimals,totalSupply
+    });
+  } finally {provider.destroy();}
+  // Explorer submission contains public source and address only; no signing or broadcast.
+  run(["verify","--network","baseMainnet",address]);
+  console.log("Explorer verification command succeeded for",address);
+}
+main().catch(()=>{console.error("Mainnet verification stopped. Check finalized deployment, clean build and explorer configuration locally. Never redeploy to retry verification.");process.exitCode=1;});
