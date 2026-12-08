@@ -2,6 +2,7 @@ import { Transaction, getAddress, getBytes, keccak256, type Wallet } from "ether
 import { validateMainnetPlan } from "./mainnet-plan-validation.js";
 import { validateMainnetFeeBudget } from "./mainnet-fee-budget.js";
 import type { FeeOracle } from "./mainnet-live-fees.js";
+import { checkDeploymentAccount } from "./mainnet-account-check.js";
 
 function wei(value: unknown): bigint {
   if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) throw new Error("Invalid integer field.");
@@ -50,4 +51,14 @@ export async function signApprovedTransaction(wallet: Wallet, tx: Transaction, e
   const signed = Transaction.from(raw);
   if (signed.from !== wallet.address || signed.unsignedHash !== tx.unsignedHash || !signed.hash) throw new Error("Signed transaction mismatch.");
   return {raw, hash: signed.hash};
+}
+
+/** Recheck account state and plan age after slow fee-oracle requests.
+ * This is advisory, not a reservation of blockchain state.
+ */
+export async function assertPlanStillCurrent(plan: unknown, tx: Transaction, from: string,
+  reader: Parameters<typeof checkDeploymentAccount>[0], clock: () => number = Date.now): Promise<void> {
+  const account = await checkDeploymentAccount(reader, from);
+  if (account.nonce !== tx.nonce) throw new Error("Deployment nonce changed during validation.");
+  validateMainnetPlan(plan, { from, nonce: account.nonce, bytecodeHash: keccak256(tx.data), now: clock() });
 }
