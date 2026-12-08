@@ -1,6 +1,7 @@
+import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { ContractFactory, JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
@@ -11,7 +12,7 @@ async function main(): Promise<void> {
   const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong chain.");
-    const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json", "utf8"));
+    const artifact = await readPinnedMainnetArtifact();
     const factory = new ContractFactory(artifact.abi, artifact.bytecode);
     const tx = await factory.getDeployTransaction();
     const {nonce, address} = await checkDeploymentAccount(provider, from);

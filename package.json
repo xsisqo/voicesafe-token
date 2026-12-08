@@ -18,7 +18,7 @@
     "preflight:base-mainnet": "tsx scripts/preflight-mainnet.ts",
     "plan:base-mainnet": "npm run build:clean && tsx scripts/deploy-mainnet.ts",
     "check:base-mainnet-plan": "tsx scripts/check-mainnet-plan.ts",
-    "sign:base-mainnet:local": "npm run build:clean && tsx scripts/sign-mainnet-local.ts",
+    "sign:base-mainnet:local": "tsx scripts/sign-mainnet-local.ts",
     "recover:base-mainnet": "npm run build:clean && tsx scripts/recover-mainnet.ts",
     "verify:base-mainnet:recorded": "tsx scripts/verify-mainnet-recorded.ts"
   },

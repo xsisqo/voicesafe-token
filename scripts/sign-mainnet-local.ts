@@ -1,3 +1,4 @@
+import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { readFile } from "node:fs/promises";
@@ -22,7 +23,7 @@ async function main(): Promise<void> {
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong network.");
     const plan = JSON.parse(await readFile("deployments/base-mainnet-plan.json","utf8"));
-    const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json","utf8"));
+    const artifact = await readPinnedMainnetArtifact();
     const data: string = artifact.bytecode;
     const {nonce, address: predictedAddress} = await checkDeploymentAccount(provider, from);
     const gas = await provider.estimateGas({from,data,value:0n});

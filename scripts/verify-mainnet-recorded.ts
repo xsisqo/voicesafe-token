@@ -1,5 +1,5 @@
+import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
-import { readFile } from "node:fs/promises";
 import { Contract, JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { readSigningRecord } from "./mainnet-local-state.js";
 import { requireFinalizedVerification, requireRecordedCreation } from "./mainnet-verification.js";
@@ -13,7 +13,7 @@ async function main(): Promise<void> {
   const record = await readSigningRecord();
   const run = createHardhatCommandRunner();
   runCleanBuild(run);
-  const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json","utf8"));
+  const artifact = await readPinnedMainnetArtifact();
   const from = getAddress(expected);
   if (record.from !== from || record.bytecodeHash !== keccak256(artifact.bytecode)) throw new Error("Unexpected signing record.");
   const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");

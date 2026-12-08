@@ -3,6 +3,10 @@ import "dotenv/config";
 import hardhatToolboxMochaEthers from "@nomicfoundation/hardhat-toolbox-mocha-ethers";
 import { defineConfig } from "hardhat/config";
 
+// Never load the production signing key in a compiler/plugin process.
+if (process.env.BASE_MAINNET_PRIVATE_KEY) {
+  throw new Error("Remove the mainnet signing key from the build environment before using Hardhat.");
+}
 const privateKey = process.env.PRIVATE_KEY;
 
 export default defineConfig({

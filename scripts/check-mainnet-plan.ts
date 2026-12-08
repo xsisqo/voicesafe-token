@@ -1,3 +1,4 @@
+import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { readFile } from "node:fs/promises";
 import { JsonRpcProvider, getAddress } from "ethers";
@@ -14,7 +15,7 @@ async function main(): Promise<void> {
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong chain.");
     const plan = JSON.parse(await readFile("deployments/base-mainnet-plan.json", "utf8"));
-    const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json", "utf8"));
+    const artifact = await readPinnedMainnetArtifact();
     const {nonce} = await checkDeploymentAccount(provider, from);
     const [estimatedGas, fees, balance] = await Promise.all([
       provider.estimateGas({from,data:artifact.bytecode,value:0n}),

@@ -1,5 +1,5 @@
+import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
-import { readFile } from "node:fs/promises";
 import { JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { readSigningRecord } from "./mainnet-local-state.js";
 import { classifyRecovery } from "./mainnet-recovery.js";
@@ -8,7 +8,7 @@ async function main(): Promise<void> {
   const expected = process.env.BASE_MAINNET_EXPECTED_DEPLOYER;
   if (!expected) throw new Error("Missing expected holder.");
   const record = await readSigningRecord();
-  const artifact = JSON.parse(await readFile("artifacts/contracts/VoiceSafeToken.sol/VoiceSafeToken.json","utf8"));
+  const artifact = await readPinnedMainnetArtifact();
   if (record.from !== getAddress(expected) || record.bytecodeHash !== keccak256(artifact.bytecode)) throw new Error("Record does not match expected holder or clean build.");
   const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
