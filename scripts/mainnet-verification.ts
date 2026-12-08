@@ -1,0 +1,29 @@
+import { getAddress, getCreateAddress, isHexString } from "ethers";
+
+export type VerificationEvidence = {
+  chainId: bigint; from: string; nonce: number; address: string;
+  hash: string; receipt: null | { hash: string; from: string; contractAddress: string | null; status: number | null; blockNumber: number; blockHash: string };
+  canonicalBlockHash: string | null; finalizedBlock: number | null;
+  runtimeHash: string; expectedRuntimeHash: string;
+  name: string; symbol: string; decimals: bigint; totalSupply: bigint;
+};
+
+export function requireFinalizedVerification(e: VerificationEvidence): string {
+  const r = e.receipt;
+  const from = getAddress(e.from);
+  const address = getAddress(e.address);
+  if (e.chainId !== 8453n || !Number.isSafeInteger(e.nonce) || e.nonce < 0 ||
+      address !== getCreateAddress({from,nonce:e.nonce}) ||
+      !isHexString(e.hash,32) || !r || r.hash !== e.hash ||
+      r.status !== 1 || getAddress(r.from) !== from ||
+      !r.contractAddress || getAddress(r.contractAddress) !== address ||
+      !Number.isSafeInteger(r.blockNumber) || r.blockNumber < 0 ||
+      e.finalizedBlock === null || !Number.isSafeInteger(e.finalizedBlock) || e.finalizedBlock < r.blockNumber ||
+      !isHexString(r.blockHash,32) || r.blockHash !== e.canonicalBlockHash ||
+      !isHexString(e.expectedRuntimeHash,32) || e.runtimeHash !== e.expectedRuntimeHash ||
+      e.name !== "VoiceSafe Token" || e.symbol !== "VSAFE" || e.decimals !== 18n ||
+      e.totalSupply !== 100_000_000n * 10n ** 18n) {
+    throw new Error("Mainnet deployment is not independently verified and finalized.");
+  }
+  return address;
+}
