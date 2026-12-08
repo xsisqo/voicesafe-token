@@ -51,14 +51,18 @@ async function main(): Promise<void> {
         return name === "VoiceSafe Token" && symbol === "VSAFE" && decimals === 18n &&
           totalSupply === 100_000_000n * 10n ** 18n;
       },
-      readCanonicalReceipt: async () => (await provider.getBlock(receipt.blockNumber))?.hash === receipt.blockHash,
-      // Re-read after the other evidence below; the first snapshot hash alone is not sufficient.
-      readFinalizedSnapshot: async () => (await provider.getBlock(blockTag))?.hash === finalized.hash
+      readCanonicalReceipt: async () => {
+        const block = await provider.getBlock(receipt.blockNumber);
+        if (!block?.hash) throw new Error("Historical receipt block unavailable.");
+        return block.hash === receipt.blockHash;
+      },
+      readFinalizedSnapshot: async () => {
+        const block = await provider.getBlock(blockTag);
+        if (!block?.hash) throw new Error("Finalized snapshot unavailable.");
+        return block.hash === finalized.hash;
+      }
     });
     console.log("Recorded testnet snapshot diagnostics (not proof of provenance):", JSON.stringify(evidence));
-    // Re-read snapshot after all parallel queries to detect a changed canonical snapshot.
-    if ((await provider.getBlock(blockTag))?.hash !== finalized.hash)
-      throw new Error("Recorded testnet finalized snapshot changed after diagnostic reads.");
     requireRecordedSnapshotEvidence(creation.exactMatch, evidence);
     console.log("Recorded Base Sepolia contract:",address);
     console.log("Creation receipt, finalized runtime and fixed token supply match. Read-only; no transaction sent.");

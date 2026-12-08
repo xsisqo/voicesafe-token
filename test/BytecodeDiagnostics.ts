@@ -42,6 +42,17 @@ describe("Recorded snapshot evidence", function () {
     readCanonicalReceipt: async () => true,
     readFinalizedSnapshot: async () => true
   };
+  it("checks canonical identities after runtime and metadata reads settle", async function () {
+    let runtimeRead = false, metadataRead = false;
+    const evidence = await collectRecordedSnapshotEvidence({
+      ...valid,
+      readRuntime: async () => { runtimeRead = true; return "0x6000"; },
+      readMetadata: async () => { metadataRead = true; return true; },
+      readCanonicalReceipt: async () => runtimeRead && metadataRead,
+      readFinalizedSnapshot: async () => runtimeRead && metadataRead
+    });
+    expect(() => requireRecordedSnapshotEvidence(true, evidence)).not.to.throw();
+  });
   it("accepts only fully matching evidence", async function () {
     const evidence = await collectRecordedSnapshotEvidence(valid);
     expect(() => requireRecordedSnapshotEvidence(true, evidence)).not.to.throw();

@@ -48,9 +48,12 @@ export async function collectRecordedSnapshotEvidence(input: {
   readCanonicalReceipt: () => Promise<boolean>;
   readFinalizedSnapshot: () => Promise<boolean>;
 }) {
-  const [runtime, metadata, canonical, snapshot] = await Promise.allSettled([
+  const [runtime, metadata] = await Promise.allSettled([
     Promise.resolve().then(input.readRuntime).then(code => inspectBytecode(code, input.localRuntime)),
-    Promise.resolve().then(input.readMetadata),
+    Promise.resolve().then(input.readMetadata)
+  ] as const);
+  // Canonical identity must be rechecked after the snapshot's data reads settle.
+  const [canonical, snapshot] = await Promise.allSettled([
     Promise.resolve().then(input.readCanonicalReceipt),
     Promise.resolve().then(input.readFinalizedSnapshot)
   ] as const);
