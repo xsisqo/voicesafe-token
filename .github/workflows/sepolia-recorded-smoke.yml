@@ -34,3 +34,9 @@ jobs:
       - run: npm run build:clean
       - name: Inspect recorded testnet deployment without credentials
         run: timeout 90s npx --no-install tsx scripts/smoke-sepolia-recorded.ts
+      - name: Diagnose alternative historical build profile (does not clear default failure)
+        if: failure()
+        run: |
+          npx --no-install hardhat clean
+          npx --no-install hardhat compile --build-profile production
+          timeout 90s npx --no-install tsx scripts/smoke-sepolia-recorded.ts
