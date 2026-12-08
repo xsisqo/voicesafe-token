@@ -1,4 +1,4 @@
-import { getAddress, getCreateAddress, isHexString } from "ethers";
+import { getAddress, getCreateAddress, isHexString, keccak256 } from "ethers";
 
 export type VerificationEvidence = {
   chainId: bigint; from: string; nonce: number; address: string;
@@ -26,4 +26,22 @@ export function requireFinalizedVerification(e: VerificationEvidence): string {
     throw new Error("Mainnet deployment is not independently verified and finalized.");
   }
   return address;
+}
+
+export type CreationEvidence = {
+  hash: string; from: string; nonce: number; bytecodeHash: string;
+  blockHash: string; blockNumber: number;
+  tx: null | { hash: string; from: string; to: string | null; nonce: number;
+    chainId: bigint; type: number; value: bigint; data: string;
+    blockHash: string | null; blockNumber: number | null };
+};
+
+export function requireRecordedCreation(e: CreationEvidence): void {
+  const tx = e.tx;
+  if (!tx || tx.hash !== e.hash || getAddress(tx.from) !== getAddress(e.from) ||
+      tx.to !== null || tx.nonce !== e.nonce || tx.chainId !== 8453n ||
+      tx.type !== 2 || tx.value !== 0n || tx.blockHash !== e.blockHash ||
+      tx.blockNumber !== e.blockNumber || keccak256(tx.data) !== e.bytecodeHash) {
+    throw new Error("Recorded mainnet creation transaction does not match canonical receipt and signed plan.");
+  }
 }
