@@ -45,3 +45,31 @@ export function requireRecordedCreation(e: CreationEvidence): void {
     throw new Error("Recorded mainnet creation transaction does not match canonical receipt and signed plan.");
   }
 }
+
+type VerificationBlock = { number: number; hash: string | null; transactions: readonly string[] };
+type FinalizedSnapshot = { number: number; hash: string | null };
+
+/** A receipt and a transaction lookup must also be corroborated by the canonical block. */
+export function requireVerificationBlock(
+  expected: { number: number; hash: string; transactionHash: string },
+  block: VerificationBlock | null
+): void {
+  if (!Number.isSafeInteger(expected.number) || expected.number < 0 ||
+      !isHexString(expected.hash,32) || !isHexString(expected.transactionHash,32) ||
+      !block || block.number !== expected.number || block.hash !== expected.hash ||
+      !block.transactions.includes(expected.transactionHash)) {
+    throw new Error("Recorded creation is not included in the canonical receipt block.");
+  }
+}
+
+/** Re-read the same height, not the moving finalized tag, after state inspection. */
+export function requireStableVerificationSnapshot(
+  before: FinalizedSnapshot, after: FinalizedSnapshot | null, receiptNumber: number
+): void {
+  if (!Number.isSafeInteger(receiptNumber) || receiptNumber < 0 ||
+      !Number.isSafeInteger(before.number) || before.number < receiptNumber ||
+      !before.hash || !isHexString(before.hash,32) ||
+      !after || after.number !== before.number || after.hash !== before.hash) {
+    throw new Error("Finalized verification snapshot changed or unavailable.");
+  }
+}

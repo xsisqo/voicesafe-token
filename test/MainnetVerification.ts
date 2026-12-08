@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe,it } from "mocha";
 import { getCreateAddress, keccak256 } from "ethers";
-import { requireFinalizedVerification, requireRecordedCreation, type CreationEvidence, type VerificationEvidence } from "../scripts/mainnet-verification.js";
+import { requireFinalizedVerification, requireRecordedCreation, requireVerificationBlock, requireStableVerificationSnapshot, type CreationEvidence, type VerificationEvidence } from "../scripts/mainnet-verification.js";
 const from = "0x0000000000000000000000000000000000000001";
 const address = getCreateAddress({from,nonce:2});
 const hash = "0x"+"ab".repeat(32);
@@ -32,4 +32,21 @@ describe("Independent mainnet creation evidence",()=>{
     wrongNonce:{nonce:3}, notCreation:{to:address}, wrongType:{type:0}, nonzeroValue:{value:1n},
     wrongData:{data:"0x6001"}, wrongBlockHash:{blockHash:hash}, wrongBlockNumber:{blockNumber:21}
   })) it("rejects "+label,()=>assert.throws(()=>requireRecordedCreation({...evidence,tx:{...tx,...patch}})));
+});
+
+describe("Canonical explorer block and snapshot evidence",()=>{
+  const expected = {number:20,hash:blockHash,transactionHash:hash};
+  const block = {number:20,hash:blockHash,transactions:[hash]};
+  it("accepts canonical inclusion",()=>assert.doesNotThrow(()=>requireVerificationBlock(expected,block)));
+  for (const [label, candidate] of Object.entries({
+    missing:null, wrongNumber:{...block,number:21}, wrongHash:{...block,hash},
+    missingTransaction:{...block,transactions:[]}, nullHash:{...block,hash:null}
+  })) it("rejects block "+label,()=>assert.throws(()=>requireVerificationBlock(expected,candidate)));
+  const snapshot = {number:21,hash:blockHash};
+  it("accepts a stable finalized snapshot",()=>assert.doesNotThrow(()=>requireStableVerificationSnapshot(snapshot,snapshot,20)));
+  for (const [label, candidate] of Object.entries({
+    missing:null, wrongNumber:{...snapshot,number:22}, wrongHash:{...snapshot,hash}, nullHash:{...snapshot,hash:null}
+  })) it("rejects snapshot "+label,()=>assert.throws(()=>requireStableVerificationSnapshot(snapshot,candidate,20)));
+  it("rejects a snapshot below receipt height",()=>assert.throws(()=>requireStableVerificationSnapshot(snapshot,snapshot,22)));
+  it("rejects a malformed snapshot hash",()=>assert.throws(()=>requireStableVerificationSnapshot({...snapshot,hash:"0x00"},{...snapshot,hash:"0x00"},20)));
 });

@@ -2,7 +2,7 @@ import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { Contract, JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { readSigningRecord } from "./mainnet-local-state.js";
-import { requireFinalizedVerification, requireRecordedCreation } from "./mainnet-verification.js";
+import { requireFinalizedVerification, requireRecordedCreation, requireVerificationBlock, requireStableVerificationSnapshot } from "./mainnet-verification.js";
 import { createHardhatCommandRunner, runCleanBuild } from "./hardhat-workflows.js";
 import { requireBaseScanApiKey } from "./verification-utils.js";
 
@@ -27,7 +27,8 @@ async function main(): Promise<void> {
     const [canonical, tx] = await Promise.all([
       provider.getBlock(receipt.blockNumber), provider.getTransaction(record.hash)
     ]);
-    if (!canonical || canonical.hash !== receipt.blockHash) throw new Error("Receipt is not canonical.");
+    const expectedBlock = {number:receipt.blockNumber,hash:receipt.blockHash,transactionHash:record.hash};
+    requireVerificationBlock(expectedBlock, canonical);
     requireRecordedCreation({
       hash:record.hash,from,nonce:record.tx.nonce,bytecodeHash:record.bytecodeHash,
       blockHash:receipt.blockHash,blockNumber:receipt.blockNumber,tx
@@ -42,10 +43,11 @@ async function main(): Promise<void> {
     const [canonicalAfter, finalizedAfter] = await Promise.all([
       provider.getBlock(receipt.blockNumber), provider.getBlock(blockTag)
     ]);
-    if (!finalized.hash || finalizedAfter?.hash !== finalized.hash || canonicalAfter?.hash !== receipt.blockHash) throw new Error("Finalized snapshot changed.");
+    requireVerificationBlock(expectedBlock, canonicalAfter);
+    requireStableVerificationSnapshot(finalized, finalizedAfter, receipt.blockNumber);
     address = requireFinalizedVerification({
       chainId:chain.chainId,from,nonce:record.tx.nonce,address:record.predictedAddress,hash:record.hash,
-      receipt,canonicalBlockHash:canonicalAfter.hash,finalizedBlock:blockTag,
+      receipt,canonicalBlockHash:canonicalAfter?.hash ?? null,finalizedBlock:blockTag,
       runtimeHash:keccak256(code),expectedRuntimeHash:keccak256(artifact.deployedBytecode),
       name,symbol,decimals,totalSupply
     });
