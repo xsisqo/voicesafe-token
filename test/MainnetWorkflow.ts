@@ -39,7 +39,7 @@ describe("Mainnet workflow rehearsal (offline, no real signatures or RPC)",()=>{
       await assert.rejects(reserveSigningState(dir));
       const evidence={nonce,latestNonce:nonce,pendingNonce:nonce,codeMatches:false,hasCode:false,knownTransaction:false,receipt:null,finalizedBlock:100};
       assert.equal(classifyRecovery(evidence),"not-observed");
-      assert.equal(classifyRecovery({...evidence,latestNonce:nonce+1}),"nonce-consumed-or-replaced");
+      assert.equal(classifyRecovery({...evidence,latestNonce:nonce+1,pendingNonce:nonce+1}),"nonce-consumed-or-replaced");
       const receipt={status:1,addressMatches:true,blockNumber:101,canonical:true,identityMatches:true};
       const mined={...evidence,latestNonce:nonce+1,pendingNonce:nonce+1,hasCode:true,codeMatches:true,receipt};
       assert.equal(classifyRecovery(mined),"mined-await-finality");
