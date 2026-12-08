@@ -2,7 +2,7 @@ import "dotenv/config";
 import { readFile } from "node:fs/promises";
 import { Contract, JsonRpcProvider, getAddress, keccak256 } from "ethers";
 import { readSigningRecord } from "./mainnet-local-state.js";
-import { requireFinalizedVerification } from "./mainnet-verification.js";
+import { requireFinalizedVerification, requireRecordedCreation } from "./mainnet-verification.js";
 import { createHardhatCommandRunner, runCleanBuild } from "./hardhat-workflows.js";
 import { requireBaseScanApiKey } from "./verification-utils.js";
 
@@ -24,8 +24,14 @@ async function main(): Promise<void> {
     const receipt = await provider.getTransactionReceipt(record.hash);
     const finalized = await provider.getBlock("finalized");
     if (!receipt || !finalized || finalized.number < receipt.blockNumber) throw new Error("Deployment not finalized.");
-    const canonical = await provider.getBlock(receipt.blockNumber);
+    const [canonical, tx] = await Promise.all([
+      provider.getBlock(receipt.blockNumber), provider.getTransaction(record.hash)
+    ]);
     if (!canonical || canonical.hash !== receipt.blockHash) throw new Error("Receipt is not canonical.");
+    requireRecordedCreation({
+      hash:record.hash,from,nonce:record.tx.nonce,bytecodeHash:record.bytecodeHash,
+      blockHash:receipt.blockHash,blockNumber:receipt.blockNumber,tx
+    });
     const blockTag = finalized.number;
     const token = new Contract(record.predictedAddress,artifact.abi,provider);
     const [code,name,symbol,decimals,totalSupply] = await Promise.all([
