@@ -7,7 +7,7 @@ const data = "0x60006000";
 const now = Date.parse("2026-07-14T12:00:00Z");
 const tx = Transaction.from({type:2, chainId:8453n, nonce:0, gasLimit:120n,maxFeePerGas:10n,maxPriorityFeePerGas:1n,data,value:0n,accessList:[]});
 const input = {from:wallet.address,nonce:0,now,data,approvedHash:tx.unsignedHash,approvedMaximum:2000n,balance:2000n,estimatedGas:100n,currentMaxFeePerGas:10n,currentPriorityFee:1n};
-const plan = {chainId:8453,status:"unsigned-plan-only",from:wallet.address,nonce:0,bytecodeHash:keccak256(data),predictedAddress:getCreateAddress({from:wallet.address,nonce:0}),createdAt:new Date(now).toISOString(),approvedMaximumWei:"2000",gasLimit:"120",maxFeePerGas:"10",maxPriorityFeePerGas:"1",unsignedTransactionHash:tx.unsignedHash};
+const plan = {chainId:8453,status:"unsigned-plan-only",from:wallet.address,nonce:0,bytecodeHash:keccak256(data),predictedAddress:getCreateAddress({from:wallet.address,nonce:0}),createdAt:new Date(now).toISOString(),approvedMaximumWei:"2000",estimatedExecutionGas:"100",executionWei:"1200",l1DataWei:"100",operatorWei:"50",estimatedBudgetWei:"1620",gasLimit:"120",maxFeePerGas:"10",maxPriorityFeePerGas:"1",unsignedTransactionHash:tx.unsignedHash};
 const oracle = {l1:async (_:bigint)=>100n,operator:async (_:bigint)=>50n};
 describe("Local mainnet signing safeguards",()=>{
   it("reconstructs and signs only the approved transaction",async()=>{
@@ -23,6 +23,22 @@ describe("Local mainnet signing safeguards",()=>{
   it("rejects stale fee estimate",async()=>assert.rejects(prepareApprovedTransaction(plan,{...input,currentMaxFeePerGas:11n},oracle)));
   it("rejects insufficient padded gas",async()=>assert.rejects(prepareApprovedTransaction(plan,{...input,estimatedGas:101n},oracle)));
   it("rejects higher live L1 cost",async()=>assert.rejects(prepareApprovedTransaction(plan,input,{...oracle,l1:async()=>1000n})));
+  for (const [label, patch] of Object.entries({
+    wrongOriginalGas: {estimatedExecutionGas:"99"},
+    wrongExecution: {executionWei:"1199"},
+    wrongL1: {l1DataWei:"101"},
+    wrongOperator: {operatorWei:"51"},
+    wrongBudget: {estimatedBudgetWei:"1619"},
+    missingBudget: {estimatedBudgetWei:undefined},
+    noncanonicalAmount: {l1DataWei:"0100"},
+    overCapOriginalQuote: {l1DataWei:"1000",estimatedBudgetWei:"2700"}
+  })) {
+    it("rejects inconsistent recorded quote: " + label, async () =>
+      assert.rejects(prepareApprovedTransaction({...plan,...patch},input,oracle)));
+  }
+  it("accepts a changed live oracle quote within the independently approved cap",async()=>{
+    assert.equal((await prepareApprovedTransaction(plan,input,{...oracle,l1:async()=>200n})).unsignedHash,tx.unsignedHash);
+  });
   it("rejects another initial holder",async()=>assert.rejects(signApprovedTransaction(wallet,tx,"0x0000000000000000000000000000000000000001")));
 });
 

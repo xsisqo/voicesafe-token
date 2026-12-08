@@ -20,10 +20,24 @@ export async function prepareApprovedTransaction(plan: unknown, input: {
   const gasLimit = wei(p.gasLimit);
   const maxFeePerGas = wei(p.maxFeePerGas);
   const maxPriorityFeePerGas = wei(p.maxPriorityFeePerGas);
+  // Recorded display fields must agree with the original padded transaction.
+  // They are historical estimates, not authenticated RPC evidence or approval.
+  const recordedGas = wei(p.estimatedExecutionGas);
+  const recordedExecution = wei(p.executionWei);
+  const recordedL1 = wei(p.l1DataWei);
+  const recordedOperator = wei(p.operatorWei);
+  const recordedBudget = wei(p.estimatedBudgetWei);
+  if (recordedGas <= 0n || gasLimit !== (recordedGas * 120n + 99n) / 100n ||
+      recordedExecution !== gasLimit * maxFeePerGas ||
+      recordedBudget !== validateMainnetFeeBudget({
+        execution: recordedExecution, l1Data: recordedL1, operator: recordedOperator,
+        balance: input.approvedMaximum, approvedMaximum: input.approvedMaximum
+      })) throw new Error("Recorded fee breakdown is inconsistent.");
   const expectedPaddedGas = (input.estimatedGas * 120n + 99n) / 100n;
   if (input.estimatedGas <= 0n || gasLimit < expectedPaddedGas || maxFeePerGas <= 0n ||
       maxPriorityFeePerGas > maxFeePerGas || input.currentMaxFeePerGas <= 0n ||
-      input.currentPriorityFee < 0n || maxFeePerGas < input.currentMaxFeePerGas ||
+      input.currentPriorityFee < 0n || input.currentPriorityFee > input.currentMaxFeePerGas ||
+      maxFeePerGas < input.currentMaxFeePerGas ||
       maxPriorityFeePerGas < input.currentPriorityFee) throw new Error("Live gas or fee requirement exceeds plan.");
   const tx = Transaction.from({
     type: 2, chainId: 8453n, nonce: input.nonce, gasLimit, maxFeePerGas, maxPriorityFeePerGas,

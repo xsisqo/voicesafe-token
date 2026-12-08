@@ -25,7 +25,9 @@ describe("Mainnet workflow rehearsal (offline, no real signatures or RPC)",()=>{
       const feeInput={data,nonce,estimatedGas:2_000_000n,maxFeePerGas:10n,maxPriorityFeePerGas:1n,balance:100_000_000n,approvedMaximum:100_000_000n};
       const quote=await estimateFullMainnetFees(feeInput,oracle);
       const plan={chainId:8453,status:"unsigned-plan-only",from,nonce,predictedAddress,bytecodeHash:keccak256(data),createdAt:new Date(now).toISOString(),
-        approvedMaximumWei:feeInput.approvedMaximum.toString(),gasLimit:quote.gasLimit.toString(),maxFeePerGas:"10",maxPriorityFeePerGas:"1",unsignedTransactionHash:quote.transaction.unsignedHash};
+        approvedMaximumWei:feeInput.approvedMaximum.toString(),estimatedExecutionGas:feeInput.estimatedGas.toString(),
+        executionWei:quote.execution.toString(),l1DataWei:quote.l1Data.toString(),operatorWei:quote.operator.toString(),estimatedBudgetWei:quote.buffered.toString(),
+        gasLimit:quote.gasLimit.toString(),maxFeePerGas:"10",maxPriorityFeePerGas:"1",unsignedTransactionHash:quote.transaction.unsignedHash};
       const input={...feeInput,from,now,approvedHash:plan.unsignedTransactionHash,currentMaxFeePerGas:10n,currentPriorityFee:1n};
       await assert.rejects(prepareApprovedTransaction(plan,{...input,nonce:nonce+1},oracle));
       const approved=await prepareApprovedTransaction(plan,input,oracle);
