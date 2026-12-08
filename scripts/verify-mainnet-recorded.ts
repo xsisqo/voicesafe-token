@@ -45,7 +45,7 @@ async function main(): Promise<void> {
     });
   } finally {provider.destroy();}
   // Explorer submission contains public source and address only; no signing or broadcast.
-  run(["verify","--network","baseMainnet",address]);
+  run(["verify","--network","baseMainnet","--build-profile","default",address]);
   console.log("Explorer verification command succeeded for",address);
 }
 main().catch(()=>{console.error("Mainnet verification stopped. Check finalized deployment, clean build and explorer configuration locally. Never redeploy to retry verification.");process.exitCode=1;});
