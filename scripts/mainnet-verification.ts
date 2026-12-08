@@ -2,7 +2,7 @@ import { getAddress, getCreateAddress, isHexString } from "ethers";
 
 export type VerificationEvidence = {
   chainId: bigint; from: string; nonce: number; address: string;
-  hash: string; receipt: null | { hash: string; from: string; contractAddress: string | null; status: number | null; blockNumber: number; blockHash: string };
+  hash: string; receipt: null | { hash: string; from: string; to: string | null; contractAddress: string | null; status: number | null; blockNumber: number; blockHash: string };
   canonicalBlockHash: string | null; finalizedBlock: number | null;
   runtimeHash: string; expectedRuntimeHash: string;
   name: string; symbol: string; decimals: bigint; totalSupply: bigint;
@@ -15,7 +15,7 @@ export function requireFinalizedVerification(e: VerificationEvidence): string {
   if (e.chainId !== 8453n || !Number.isSafeInteger(e.nonce) || e.nonce < 0 ||
       address !== getCreateAddress({from,nonce:e.nonce}) ||
       !isHexString(e.hash,32) || !r || r.hash !== e.hash ||
-      r.status !== 1 || getAddress(r.from) !== from ||
+      r.status !== 1 || r.to !== null || getAddress(r.from) !== from ||
       !r.contractAddress || getAddress(r.contractAddress) !== address ||
       !Number.isSafeInteger(r.blockNumber) || r.blockNumber < 0 ||
       e.finalizedBlock === null || !Number.isSafeInteger(e.finalizedBlock) || e.finalizedBlock < r.blockNumber ||
