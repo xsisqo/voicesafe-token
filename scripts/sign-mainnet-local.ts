@@ -2,7 +2,8 @@ import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { readFile } from "node:fs/promises";
 import { JsonRpcProvider, Wallet, getAddress, keccak256 } from "ethers";
-import { prepareApprovedTransaction, signApprovedTransaction } from "./mainnet-signing.js";
+import { assertPlanStillCurrent, prepareApprovedTransaction, signApprovedTransaction } from "./mainnet-signing.js";
+import { validateMainnetPlan } from "./mainnet-plan-validation.js";
 import { liveFeeOracle } from "./mainnet-live-fees.js";
 import { reserveSigningState, writeSigningRecord } from "./mainnet-local-state.js";
 
@@ -32,7 +33,10 @@ async function main(): Promise<void> {
       balance:await provider.getBalance(from),estimatedGas:gas,
       currentMaxFeePerGas:fees.maxFeePerGas,currentPriorityFee:fees.maxPriorityFeePerGas
     },liveFeeOracle(provider));
+    await assertPlanStillCurrent(plan, tx, from, provider);
     await reserveSigningState();
+    // Reservation may itself take time; if expired, retain the lock and stop.
+    validateMainnetPlan(plan, {from, nonce, bytecodeHash: keccak256(data), now: Date.now()});
     const signed = await signApprovedTransaction(wallet,tx,holder);
     await writeSigningRecord({
       status:"signed-only-not-broadcast",raw:signed.raw,hash:signed.hash,unsignedHash:tx.unsignedHash,
