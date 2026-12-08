@@ -1,5 +1,6 @@
+import { createFreshRpcProvider } from "./fresh-rpc-provider.js";
 import { readFile } from "node:fs/promises";
-import { Contract, FetchRequest, JsonRpcProvider, getAddress, getCreateAddress } from "ethers";
+import { Contract, FetchRequest, getAddress, getCreateAddress } from "ethers";
 
 import { inspectBytecode, collectRecordedSnapshotEvidence, requireRecordedSnapshotEvidence, corroborateHistoricalReceipt } from "./bytecode-diagnostics.js";
 
@@ -10,7 +11,7 @@ async function main(): Promise<void> {
   const address = getAddress(record.contractAddress);
   const from = getAddress(record.deployerAddress);
   // Fixed public endpoint, no credentials or wallet. Never submit transactions.
-  const provider = new JsonRpcProvider("https://sepolia.base.org");
+  const provider = createFreshRpcProvider("https://sepolia.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 84532n) throw new Error("Unexpected network.");
     const [receipt, tx, finalized] = await Promise.all([
@@ -67,7 +68,7 @@ async function main(): Promise<void> {
       // Fixed public testnet endpoint; no credentials, no writes, no automatic fallback for approval.
       const request = new FetchRequest("https://base-sepolia-rpc.publicnode.com");
       request.timeout = 10000;
-      const secondary = new JsonRpcProvider(request, undefined, { batchMaxCount: 1 });
+      const secondary = createFreshRpcProvider(request, { batchMaxCount: 1 });
       try {
         const corroboration = await corroborateHistoricalReceipt({
           blockNumber: receipt.blockNumber,

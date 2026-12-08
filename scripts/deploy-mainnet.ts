@@ -1,16 +1,17 @@
+import { createFreshRpcProvider } from "./fresh-rpc-provider.js";
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
 import { mkdir } from "node:fs/promises";
 import { writeMainnetPlan } from "./mainnet-local-state.js";
-import { ContractFactory, JsonRpcProvider, getAddress, keccak256 } from "ethers";
+import { ContractFactory, getAddress, keccak256 } from "ethers";
 import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
 async function main(): Promise<void> {
   const expected = process.env.BASE_MAINNET_EXPECTED_DEPLOYER;
   if (!expected) throw new Error("Expected production deployer required.");
   const from = getAddress(expected);
-  const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
+  const provider = createFreshRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong chain.");
     const artifact = await readPinnedMainnetArtifact();

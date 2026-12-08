@@ -1,6 +1,7 @@
+import { createFreshRpcProvider } from "./fresh-rpc-provider.js";
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
-import { JsonRpcProvider, getAddress, keccak256 } from "ethers";
+import { getAddress, keccak256 } from "ethers";
 import { readSigningRecord } from "./mainnet-local-state.js";
 import { classifyRecovery, requireRecoveryTransaction, stableRecoveryFinality } from "./mainnet-recovery.js";
 
@@ -10,7 +11,7 @@ async function main(): Promise<void> {
   const record = await readSigningRecord();
   const artifact = await readPinnedMainnetArtifact();
   if (record.from !== getAddress(expected) || record.bytecodeHash !== keccak256(artifact.bytecode)) throw new Error("Record does not match expected holder or clean build.");
-  const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
+  const provider = createFreshRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong chain.");
     const [receipt,observed,latestNonce,pendingNonce,finalized] = await Promise.all([

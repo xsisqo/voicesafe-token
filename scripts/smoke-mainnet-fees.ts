@@ -1,10 +1,11 @@
-import { JsonRpcProvider, getBytes, Transaction } from "ethers";
+import { createFreshRpcProvider } from "./fresh-rpc-provider.js";
+import { getBytes, Transaction } from "ethers";
 import { readFile } from "node:fs/promises";
 import { GAS_PRICE_ORACLE, liveFeeOracle } from "./mainnet-live-fees.js";
 
 async function main() {
   // Fixed public endpoint, no dotenv, no accounts, no signatures or broadcasts.
-  const provider = new JsonRpcProvider("https://mainnet.base.org");
+  const provider = createFreshRpcProvider("https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong network");
     if (await provider.getCode(GAS_PRICE_ORACLE) === "0x") throw new Error("Missing oracle");

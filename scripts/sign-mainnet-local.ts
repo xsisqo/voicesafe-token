@@ -1,6 +1,7 @@
+import { createFreshRpcProvider } from "./fresh-rpc-provider.js";
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
-import { JsonRpcProvider, Wallet, getAddress, keccak256 } from "ethers";
+import { Wallet, getAddress, keccak256 } from "ethers";
 import { refreshApprovedPlan, signApprovedTransaction } from "./mainnet-signing.js";
 import { liveFeeOracle } from "./mainnet-live-fees.js";
 import { readMainnetPlan, reserveSigningState, writeSigningRecord } from "./mainnet-local-state.js";
@@ -16,7 +17,7 @@ async function main(): Promise<void> {
   const from = getAddress(expected);
   const wallet = new Wallet(key); // deliberately offline signer
   if (wallet.address !== from || getAddress(holder) !== from) throw new Error("Unexpected initial holder.");
-  const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
+  const provider = createFreshRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong network.");
     const plan = await readMainnetPlan();

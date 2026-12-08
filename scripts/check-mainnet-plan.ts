@@ -1,7 +1,8 @@
+import { createFreshRpcProvider } from "./fresh-rpc-provider.js";
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import "dotenv/config";
 import { readMainnetPlan } from "./mainnet-local-state.js";
-import { JsonRpcProvider, getAddress } from "ethers";
+import { getAddress } from "ethers";
 import { refreshApprovedPlan } from "./mainnet-signing.js";
 import { liveFeeOracle } from "./mainnet-live-fees.js";
 
@@ -10,7 +11,7 @@ async function main(): Promise<void> {
   const cap = process.env.BASE_MAINNET_MAX_FEE_WEI;
   if (!expected || !cap || !/^[1-9][0-9]*$/.test(cap)) throw new Error("Missing expected deployer or positive fee cap.");
   const from = getAddress(expected);
-  const provider = new JsonRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
+  const provider = createFreshRpcProvider(process.env.BASE_MAINNET_RPC_URL ?? "https://mainnet.base.org");
   try {
     if ((await provider.getNetwork()).chainId !== 8453n) throw new Error("Wrong chain.");
     const plan = await readMainnetPlan();

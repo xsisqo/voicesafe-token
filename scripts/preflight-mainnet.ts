@@ -1,6 +1,7 @@
+import { createFreshRpcProvider } from "./fresh-rpc-provider.js";
 import "dotenv/config";
 import { checkDeploymentAccount } from "./mainnet-account-check.js";
-import { JsonRpcProvider, getAddress, formatEther, ContractFactory } from "ethers";
+import { getAddress, formatEther, ContractFactory } from "ethers";
 import { readPinnedMainnetArtifact } from "./mainnet-artifact.js";
 import { estimateFullMainnetFees, liveFeeOracle } from "./mainnet-live-fees.js";
 
@@ -9,7 +10,7 @@ async function main(): Promise<void> {
   const expected = process.env.BASE_MAINNET_EXPECTED_DEPLOYER;
   if (!expected) throw new Error("Expected deployer must be configured locally.");
   const from = getAddress(expected);
-  const provider = new JsonRpcProvider(rpc);
+  const provider = createFreshRpcProvider(rpc);
   try {
     const chain = await provider.getNetwork();
     if (chain.chainId !== 8453n) throw new Error("Expected Base mainnet chain ID 8453.");

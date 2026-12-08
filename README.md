@@ -186,3 +186,8 @@ Mainnet preflight now requires both pinned default-build bytecode fingerprints, 
 ### Recorded fee breakdown integrity
 
 The read-only plan check and sign-only preparation require canonical integer strings for all original fee components. The recorded gas estimate must reproduce the padded gas limit; the execution component and buffered total must match the recorded breakdown and fit the independently configured cap. These checks detect inconsistent display fields, not fabricated historical oracle evidence. Live fees and balance are checked separately, and L1/operator fees can change; the cap is not an on-chain bound. Older incomplete plans must be reviewed and regenerated, never edited or automatically replaced. No production signature or broadcast is authorized by a successful check.
+
+
+### Fresh RPC reads
+
+Mainnet preparation, local signing checks, recovery, recorded verification and the live smoke diagnostics disable ethers' short-lived request cache. Explicit rechecks therefore make separate local RPC requests. This can increase RPC traffic; remote caching, rate limits and changing chain state still apply. No new transaction authorization is implied.
