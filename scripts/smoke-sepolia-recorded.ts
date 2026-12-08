@@ -16,15 +16,28 @@ async function main(): Promise<void> {
       provider.getTransaction(record.deploymentTransactionHash),
       provider.getBlock("finalized")
     ]);
-    if (!receipt || !tx || !finalized || !finalized.hash ||
-        receipt.hash !== record.deploymentTransactionHash || tx.hash !== receipt.hash ||
-        receipt.status !== 1 || receipt.to !== null || tx.to !== null ||
-        tx.chainId !== 84532n || tx.from !== from || receipt.from !== from ||
-        receipt.contractAddress !== address || getCreateAddress({from,nonce:tx.nonce}) !== address ||
-        receipt.blockNumber !== record.blockNumber || tx.blockHash !== receipt.blockHash ||
-        finalized.number < receipt.blockNumber || keccak256(tx.data) !== keccak256(artifact.bytecode)) {
-      throw new Error("Recorded testnet creation is not finalized or does not match the clean build.");
-    }
+    if (!receipt) throw new Error("Recorded testnet receipt is unavailable.");
+    if (!tx) throw new Error("Recorded testnet transaction is unavailable.");
+    if (!finalized || !finalized.hash) throw new Error("Testnet finalized block is unavailable.");
+    if (receipt.hash !== record.deploymentTransactionHash || tx.hash !== receipt.hash)
+      throw new Error("Recorded testnet transaction hash mismatch.");
+    if (receipt.status !== 1 || receipt.to !== null || tx.to !== null)
+      throw new Error("Recorded testnet transaction is not a successful contract creation.");
+    if (tx.chainId !== 84532n) throw new Error("Recorded testnet transaction chain ID mismatch.");
+    if (getAddress(tx.from) !== from || getAddress(receipt.from) !== from)
+      throw new Error("Recorded testnet deployer mismatch.");
+    if (!receipt.contractAddress || getAddress(receipt.contractAddress) !== address ||
+        getCreateAddress({from,nonce:tx.nonce}) !== address)
+      throw new Error("Recorded testnet CREATE address mismatch.");
+    if (receipt.blockNumber !== record.blockNumber || tx.blockHash !== receipt.blockHash ||
+        tx.blockNumber !== receipt.blockNumber)
+      throw new Error("Recorded testnet block identity mismatch.");
+    if (finalized.number < receipt.blockNumber)
+      throw new Error("Recorded testnet creation is not finalized.");
+    const creationHash = keccak256(tx.data);
+    const expectedCreationHash = keccak256(artifact.bytecode);
+    if (creationHash !== expectedCreationHash)
+      throw new Error("Recorded testnet creation bytecode mismatch: chain " + creationHash + ", clean build " + expectedCreationHash);
     const blockTag = finalized.number;
     const token = new Contract(address,artifact.abi,provider);
     const [code,name,symbol,decimals,totalSupply] = await Promise.all([
@@ -34,10 +47,15 @@ async function main(): Promise<void> {
     const [canonical,snapshot] = await Promise.all([
       provider.getBlock(receipt.blockNumber),provider.getBlock(blockTag)
     ]);
-    if (canonical?.hash !== receipt.blockHash || snapshot?.hash !== finalized.hash ||
-        keccak256(code) !== keccak256(artifact.deployedBytecode) ||
-        name !== "VoiceSafe Token" || symbol !== "VSAFE" || decimals !== 18n ||
-        totalSupply !== 100_000_000n * 10n ** 18n) throw new Error("Recorded testnet state does not match the finalized clean build.");
+    if (canonical?.hash !== receipt.blockHash || snapshot?.hash !== finalized.hash)
+      throw new Error("Recorded testnet canonical block or finalized snapshot changed.");
+    const runtimeHash = keccak256(code);
+    const expectedRuntimeHash = keccak256(artifact.deployedBytecode);
+    if (runtimeHash !== expectedRuntimeHash)
+      throw new Error("Recorded testnet runtime bytecode mismatch: chain " + runtimeHash + ", clean build " + expectedRuntimeHash);
+    if (name !== "VoiceSafe Token" || symbol !== "VSAFE" || decimals !== 18n ||
+        totalSupply !== 100_000_000n * 10n ** 18n)
+      throw new Error("Recorded testnet token metadata or fixed supply mismatch.");
     console.log("Recorded Base Sepolia contract:",address);
     console.log("Creation receipt, finalized runtime and fixed token supply match. Read-only; no transaction sent.");
   } finally { provider.destroy(); }
