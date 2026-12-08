@@ -135,7 +135,7 @@ Mainnet planning and recovery are read-only; a separate, deliberately disabled l
 
 ### Read-only preparation
 
-Configure BASE_MAINNET_RPC_URL, BASE_MAINNET_EXPECTED_DEPLOYER and a positive BASE_MAINNET_MAX_FEE_WEI locally. The cap is an integer in wei, not ETH. The planning command does not need a private key. The optional preflight command currently checks a local signer as well.
+Configure BASE_MAINNET_RPC_URL, BASE_MAINNET_EXPECTED_DEPLOYER and a positive BASE_MAINNET_MAX_FEE_WEI locally. The cap is an integer in wei, not ETH. Neither preflight nor planning needs a private key. Local signer identity is checked only in the separately approved sign-only workflow. Both read-only commands reject a deployer with runtime code or an occupied predicted deployment address.
 
 ```bash
 npm ci
@@ -151,7 +151,7 @@ The plan expires after 30 minutes. The estimate includes an L2 gas limit with 20
 
 Do not sign until independent security review and explicit holder, fee and transaction approvals have been obtained. On a private POSIX machine, the sign-only workflow requires BASE_MAINNET_SIGN_ONLY=true, BASE_MAINNET_APPROVED_INITIAL_HOLDER, BASE_MAINNET_APPROVED_UNSIGNED_HASH and a locally protected key matching the expected deployer. Never share keys or signatures. The command `npm run sign:base-mainnet:local` reserves an exclusive directory and persists a private signed record. A signed raw transaction can be broadcast by anyone who obtains it; protect it like a secret. The signing command itself never broadcasts.
 
-If signing is interrupted, preserve the directory and record. Never delete or overwrite state to retry an uncertain transaction. `npm run recover:base-mainnet` inspects the recorded hash, nonce, code and receipt without signing or sending. A missing receipt is not evidence that no broadcast occurred. A separate authorized release procedure is still required; none is provided by this project at present.
+If signing is interrupted, preserve the directory and record. Never delete or overwrite state to retry an uncertain transaction. `npm run recover:base-mainnet` inspects the recorded hash, nonce, code at the receipt block and canonical receipt identity without signing or sending. A reorged or mismatched receipt is inconsistent even if its block height is below finality. A missing receipt is not evidence that no broadcast occurred. A separate authorized release procedure is still required; none is provided by this project at present.
 
 ### Explorer verification (after a separately authorized deployment)
 
